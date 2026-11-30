@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { ACTOR_DEFS } from '../../src/sim/defs';
 import { FABRICATE_REVENUE, RECYCLE_REVENUE } from '../../src/sim/defs';
-import { MAX_LEVEL, RENOVATE_COST, UPGRADE_COST } from '../../src/sim/world';
+import { MAX_LEVEL, RENOVATE_COST, UPGRADE_RATIO } from '../../src/sim/world';
 import type { ActorKind } from '../../src/sim/types';
 import { ACTOR_INFO, ACTOR_ORDER, ALL_TOOLS, HELP_PAGES, actorNumber, actorStats, toolInfo } from '../../src/ui/help';
 
-const KINDS: ActorKind[] = ['quartier', 'collecteur', 'tri', 'recycleur', 'fabricant', 'reparateur', 'decharge'];
+const KINDS: ActorKind[] = ['quartier', 'tri', 'recycleur', 'fabricant', 'reparateur', 'decharge', 'garage'];
 
 describe('ACTOR_INFO', () => {
   it('décrit chaque acteur avec un nom et un rôle', () => {
@@ -46,7 +46,7 @@ describe('revenus affichés', () => {
 
 describe('toolInfo', () => {
   it('donne un titre et un texte à chaque outil de la barre', () => {
-    expect(ALL_TOOLS).toHaveLength(11);
+    expect(ALL_TOOLS).toHaveLength(12);
     expect(new Set(ALL_TOOLS).size).toBe(ALL_TOOLS.length);
     for (const t of ALL_TOOLS) {
       const i = toolInfo(t);
@@ -63,7 +63,7 @@ describe('toolInfo', () => {
   });
 
   it('améliorer et rénover affichent les coûts du simulateur', () => {
-    expect(toolInfo('upgrade').text).toContain(`${UPGRADE_COST} €`);
+    expect(toolInfo('upgrade').text).toContain(`${UPGRADE_RATIO * 100} %`);
     expect(toolInfo('upgrade').text).toContain(`niveau ${MAX_LEVEL}`);
     expect(toolInfo('renovate').text).toContain(`${RENOVATE_COST} €`);
   });
@@ -84,7 +84,16 @@ describe('HELP_PAGES', () => {
   });
 
   it('chaque page a une mise en page connue', () => {
-    expect(HELP_PAGES.map(p => p.layout)).toEqual(['goal', 'board', 'actors', 'actors', 'tools', 'tips']);
+    expect(HELP_PAGES.map(p => p.layout)).toEqual([
+      'goal',
+      'board',
+      'routes',
+      'suivi',
+      'actors',
+      'actors',
+      'tools',
+      'tips',
+    ]);
   });
 
   it('donne à chaque page un mot géant de fond, tous différents', () => {

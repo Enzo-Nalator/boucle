@@ -1,28 +1,32 @@
-import { ACTOR_DEFS, DT, RECYCLE_REVENUE, FABRICATE_REVENUE } from './defs';
+import { ACTOR_DEFS, DT } from './defs';
 import type { Actor, Packet, World } from './types';
 
+/** Ce qu'un acteur accepte d'un camion. */
 export function accepts(a: Actor, p: Packet): boolean {
   switch (a.kind) {
-    case 'recycleur':
-      return p.kind === 'dechet' && p.res === a.res;
-    case 'fabricant':
-      return p.kind === 'matiere';
     case 'quartier':
       return p.kind === 'objet';
     case 'tri':
-      return p.kind === 'dechet';
+      return p.kind === 'dechet' && p.dirt < 2;
+    case 'recycleur':
+      return p.kind === 'dechet' && p.dirt < 2 && p.res === a.res;
+    case 'fabricant':
+      return p.kind === 'matiere';
     case 'reparateur':
-      return p.kind === 'dechet' && p.reusable;
+      return p.kind === 'dechet' && p.dirt < 2 && p.reusable;
     case 'decharge':
-    case 'collecteur':
-      return true;
+      return p.kind === 'dechet' && p.dirt === 2;
+    case 'garage':
+      return false;
   }
 }
 
-const WINDOW = 5,
-  DIRTY_MAX = 0.2;
+function pay(w: World, a: Actor, v: number) {
+  w.budget += v;
+  w.cash.push({ t: w.time, id: a.id, kind: a.kind, v });
+}
 
-/** Traite a.queue au débit de l'acteur : un paquet par unité de crédit. */
+/** Traite a.queue au débit de l'acteur : un paquet par unité de crédit, tant que la sortie a de la place. */
 export function processActor(w: World, a: Actor): void {
   if (a.kind === 'quartier') return;
   const cap = ACTOR_DEFS[a.kind].capacity;
@@ -30,27 +34,25 @@ export function processActor(w: World, a: Actor): void {
   while (a.credit >= 1 - 1e-9 && a.queue.length && a.out.length < cap) {
     a.credit -= 1;
     const p = a.queue.shift()!;
+    const share = p.dirt === 1 ? 0.5 : 1; // un déchet sale rapporte moitié moins
+    const made = (kind: Packet['kind'], repaired = false) =>
+      a.out.push({ id: w.nextId++, res: p.res, kind, dirt: 0, reusable: false, repaired });
     if (a.kind === 'decharge') {
-      w.budget -= 0.5;
+      pay(w, a, -w.prices.dump);
       w.log.push({ t: w.time, ev: 'leak' });
     } else if (a.kind === 'recycleur') {
-      a.window.push(p.dirty);
-      if (a.window.length > WINDOW) a.window.shift();
-      if (a.window.filter(Boolean).length / a.window.length > DIRTY_MAX) {
-        w.log.push({ t: w.time, ev: 'leak' });
-      } else {
-        w.budget += RECYCLE_REVENUE;
-        w.log.push({ t: w.time, ev: 'recycle' });
-        a.out.push({ id: w.nextId++, res: p.res, kind: 'matiere', dirty: false, reusable: false, repaired: false });
-      }
+      pay(w, a, w.prices.recycle * share);
+      w.log.push({ t: w.time, ev: 'recycle' });
+      made('matiere');
     } else if (a.kind === 'fabricant') {
-      w.budget += FABRICATE_REVENUE;
-      a.out.push({ id: w.nextId++, res: p.res, kind: 'objet', dirty: false, reusable: false, repaired: false });
+      pay(w, a, w.prices.fabricate);
+      made('objet');
     } else if (a.kind === 'reparateur') {
+      pay(w, a, w.prices.repair * share);
       w.log.push({ t: w.time, ev: 'repair' });
-      a.out.push({ id: w.nextId++, res: p.res, kind: 'objet', dirty: false, reusable: false, repaired: true });
+      made('objet', true);
     } else {
-      a.out.push(p); // tri, collecteur : la décision de route est dans dispatch
+      a.out.push({ ...p, dirt: 0 }); // le centre de tri lave les déchets sales
     }
   }
   if (a.credit > 1) a.credit = 1; // pas de crédit accumulé à vide

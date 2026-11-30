@@ -31,14 +31,13 @@ describe('step', () => {
     expect(w.over).toBe('debordement');
   });
 
-  it('quartier → décharge reliés', () => {
+  it('quartier relié à une décharge seule : elle ne prend que les très sales, le reste fait déborder', () => {
     const w = createWorld(1);
     const q = place(w, 'quartier', 0, 0),
       d = place(w, 'decharge', 100, 0);
     link(w, q, d);
-    run(w, 30);
-    expect(w.over).toBeNull();
-    expect(w.log.filter(l => l.ev === 'leak').length).toBeGreaterThanOrEqual(10);
+    run(w, 60);
+    expect(w.over).toBe('debordement');
   });
 
   it('paquet vers un acteur qui ne l accepte pas ⇒ leak', () => {
@@ -46,12 +45,14 @@ describe('step', () => {
     const q = place(w, 'quartier', 0, 0),
       f = place(w, 'fabricant', 100, 0);
     const r = link(w, q, f);
-    w.routes
-      .find(x => x.id === r)!
-      .transit.push({
-        packet: { id: 99, res: 'verre', kind: 'dechet', dirty: false, reusable: false, repaired: false },
-        d: 99,
-      });
+    w.trucks.push({
+      load: [{ id: 99, res: 'verre', kind: 'dechet', dirt: 0, reusable: false, repaired: false }],
+      from: q,
+      to: f,
+      road: r,
+      d: 99,
+      dir: 1,
+    });
     expect(() => run(w, 1)).not.toThrow();
     expect(w.log.some(l => l.ev === 'leak')).toBe(true);
     expect(w.actors[1].queue.length).toBe(0);
