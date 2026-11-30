@@ -10,7 +10,8 @@ import { planRoute, refusal } from '../sim/world';
 import { resolve } from '../sim/network';
 import { START_EVENT, ui } from '../ui/store.svelte';
 import { dragVerdict, hoverInfo, routeCommand, tapCommand, type DragInfo } from './input';
-import { snap45 } from './layout';
+import { snap45, snapL } from './layout';
+import { FOOTPRINT, snapPt } from '../sim/cells';
 import { INK } from './theme';
 import { vec, WorldView } from './WorldView';
 
@@ -157,7 +158,8 @@ export class GameScene extends Phaser.Scene {
     if (!this.drag) return this.drawTarget();
     const c = routeCommand(w, this.drag.start, this.pointer);
     if (c?.type !== 'route') {
-      this.preview.lineStyle(6, INK, 0.5).strokePoints(vec(snap45(this.drag.start, this.pointer)));
+      const end = snapPt(w, this.pointer);
+      this.preview.lineStyle(6, INK, 0.5).strokePoints(vec((w.grid ? snapL : snap45)(this.drag.start, end)));
       return;
     }
     const plan = planRoute(w, c.from, c.to),
@@ -175,10 +177,29 @@ export class GameScene extends Phaser.Scene {
     this.showPrice(parts.join(' · '), bad, this.pointer.x, this.pointer.y - 40);
   }
 
+  /** Grille fine : l'emprise du bâtiment à poser (un carré de 3 × 3 cases), aimantée, verte si libre, sinon rouge. */
+  private drawFootprint(): void {
+    const w = this.endless.world,
+      g = w.grid!,
+      c = tapCommand(ui.tool, this.hover!, w, ui.pick);
+    if (c?.type !== 'place') return;
+    const at = snapPt(w, c),
+      why = refusal(w, c),
+      col = why ? 0xe5484d : 0x2f9e44;
+    const h = (FOOTPRINT * g) / 2;
+    this.preview.fillStyle(col, 0.3).fillRoundedRect(at.x - h, at.y - h, 2 * h, 2 * h, 8);
+    this.preview.lineStyle(3, col, 0.9).strokeRoundedRect(at.x - h, at.y - h, 2 * h, 2 * h, 8);
+    if (why) this.showPrice(why, true, at.x, at.y - 54);
+  }
+
   /** Outils à appui : halo blanc sur la cible survolée, et ce que le clic coûtera ou rapportera. */
   private drawTarget(): void {
     const w = this.endless.world;
-    if (!this.hover || ui.screen !== 'play' || ui.paused || ui.tool === 'route' || ui.tool.startsWith('place:')) return;
+    if (!this.hover || ui.screen !== 'play' || ui.paused || ui.tool === 'route') return;
+    if (ui.tool.startsWith('place:')) {
+      if (w.grid) this.drawFootprint();
+      return;
+    }
     const c = tapCommand(ui.tool, this.hover, w),
       info = c && hoverInfo(w, c);
     if (!c || !info) return;

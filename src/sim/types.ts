@@ -57,6 +57,8 @@ export type World = {
   over: null | 'debordement' | 'faillite' | 'victoire';
   /** Prix du scénario en cours. */
   prices: Prices;
+  /** Taille d'une mini-case (px) quand le scénario impose la grille fine ; null : placement libre. */
+  grid: number | null;
   /** Gains et frais de traitement des 60 dernières secondes (id/kind : l'acteur qui a payé ou coûté). */
   cash: { t: number; id: number; kind: ActorKind; v: number }[];
 };

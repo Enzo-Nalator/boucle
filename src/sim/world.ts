@@ -3,6 +3,7 @@ import { routeLength } from './geo';
 import { inWater, MAPS, type MapId } from './maps';
 import { investedValue, UPGRADE_RATIO } from './value';
 import { addPiece, cleanup, connect, planRoute, removeRoad } from './network';
+import { footprintRefusal, snapPt } from './cells';
 import type { ActorKind, Command, World } from './types';
 
 export { addPiece, planRoute, routeLength };
@@ -27,14 +28,19 @@ export function createWorld(seed: number, map: MapId = 'plaine'): World {
     over: null,
     cash: [],
     prices: { ...PRICES },
+    grid: null,
   };
 }
 
 /** Raison (en clair, pour le joueur) du refus d'une pose ou d'une route ; null si la commande est possible. */
 export function refusal(w: World, c: Command): string | null {
   if (c.type === 'place') {
-    if (inWater(w.map, c, WATER_MARGIN)) return 'Impossible de construire sur l’eau';
-    if (w.actors.some(a => Math.hypot(a.x - c.x, a.y - c.y) < MIN_ACTOR_DISTANCE))
+    const p = snapPt(w, c);
+    if (inWater(w.map, p, WATER_MARGIN)) return 'Impossible de construire sur l’eau';
+    if (w.grid) {
+      const why = footprintRefusal(w, p);
+      if (why) return why;
+    } else if (w.actors.some(a => Math.hypot(a.x - p.x, a.y - p.y) < MIN_ACTOR_DISTANCE))
       return 'Trop près d’un autre bâtiment';
     if (w.budget < ACTOR_DEFS[c.kind].cost) return 'Pas assez d’argent';
   }
@@ -75,11 +81,12 @@ export function applyCommand(w: World, c: Command): boolean {
     case 'place': {
       if (refusal(w, c)) return false;
       w.budget -= ACTOR_DEFS[c.kind].cost;
+      const p = snapPt(w, c); // grille fine : le bâtiment s'aimante sur le point le plus proche
       w.actors.push({
         id: w.nextId++,
         kind: c.kind,
-        x: c.x,
-        y: c.y,
+        x: p.x,
+        y: p.y,
         ...(c.res ? { res: c.res } : {}),
         level: 1,
         queue: [],

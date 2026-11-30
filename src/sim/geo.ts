@@ -66,6 +66,13 @@ export function snap45(from: Pt, to: Pt): Pt[] {
   return [a, bend, b];
 }
 
+/** [from, coude, to] : course horizontale puis verticale (grille fine) ; deux points si aligné. */
+export function snapL(from: Pt, to: Pt): Pt[] {
+  const a = { x: from.x, y: from.y },
+    b = { x: to.x, y: to.y };
+  return a.x === b.x || a.y === b.y ? [a, b] : [a, { x: b.x, y: a.y }, b];
+}
+
 /** Position à la distance d le long de la polyligne, bornée à ses extrémités. */
 export function pointAt(points: Pt[], d: number): Pt {
   let left = Math.max(0, d);

@@ -1,6 +1,7 @@
 /** Réseau routier : tronçons à double sens entre bâtiments et embranchements. */
 import { BRIDGE_COST_PER_PX, CROSS_COST, MAX_DETOUR, REUSE_WEIGHT, ROUTE_COST_PER_PX } from './defs';
-import { meet, pointAt, project, routeLength, slice, snap45 } from './geo';
+import { meet, pointAt, project, routeLength, slice, snap45, snapL } from './geo';
+import { crossesBuilding, snapPt } from './cells';
 import { inWater } from './maps';
 import type { Actor, Pt, Route, Truck, World } from './types';
 
@@ -131,10 +132,11 @@ export function addPiece(w: World, points: Pt[], locked = false): void {
 
 /** Un bâtiment posé sur une route (ou sur un embranchement) y est raccordé, et se cale dessus. */
 export function connect(w: World, a: Actor): void {
-  let node = w.junctions.find(j => dist(j, a) < GRAB_ACTOR)?.id;
+  const grab = w.grid ? 1 : GRAB_ACTOR; // grille fine : seulement centré sur la route, pour rester aimanté
+  let node = w.junctions.find(j => dist(j, a) < grab)?.id;
   if (node === undefined) {
     const hit = w.routes.map(r => ({ r, q: project(a, r.points) })).sort((m, n) => m.q.dist - n.q.dist)[0];
-    if (!hit || hit.q.dist >= GRAB_ACTOR) return;
+    if (!hit || hit.q.dist >= grab) return;
     node = split(w, hit.r, hit.q.d);
   }
   const j = w.junctions.find(x => x.id === node)!;
@@ -205,7 +207,8 @@ export function cleanup(w: World): void {
 // --- devis et choix du tracé ---------------------------------------------------------------------------------------
 
 /** Point d'accroche sous le doigt : un bâtiment, un embranchement ou un point d'une route. */
-export function resolve(w: World, p: Pt): Pt | null {
+export function resolve(w: World, at: Pt): Pt | null {
+  const p = snapPt(w, at); // grille fine : on vise le point de grille le plus proche
   const closest = (list: Pt[], max: number) =>
     list.filter(n => dist(n, p) <= max).sort((m, n) => dist(m, p) - dist(n, p))[0];
   const n = closest(w.actors, GRAB_ACTOR) ?? closest(w.junctions, GRAB_ROAD);
@@ -261,6 +264,7 @@ type Piece = { points: Pt[]; cost: number; water: number; crossings: Pt[] };
 
 /** Devis d'un tracé neuf ; null s'il se superpose à une route existante. */
 function quote(w: World, points: Pt[]): Piece | null {
+  if (crossesBuilding(w, points)) return null;
   const length = routeLength(points),
     crossings: Pt[] = [];
   for (const r of w.routes) {
@@ -278,7 +282,8 @@ function quote(w: World, points: Pt[]): Piece | null {
 /** Le moins cher des deux coudes possibles entre a et b (rien à bâtir s'ils sont confondus). */
 function link(w: World, a: Pt, b: Pt): Piece[] | null {
   if (dist(a, b) < SNAP) return [];
-  const both = [snap45(a, b), snap45(b, a).reverse()]
+  const bend = w.grid ? snapL : snap45; // grille fine : routes droites ou en L, une case de large
+  const both = [bend(a, b), bend(b, a).reverse()]
     .map(points => quote(w, points))
     .filter(p => p !== null)
     .sort((m, n) => m.cost - n.cost);
@@ -306,7 +311,7 @@ export function planRoute(w: World, from: Pt, to: Pt): Plan {
     b = resolve(w, to);
   if (!a || !b) return none('Une route part d’un bâtiment ou d’une route, et y arrive');
   if (dist(a, b) < SNAP) return none('Trop court');
-  const direct = routeLength(snap45(a, b));
+  const direct = routeLength((w.grid ? snapL : snap45)(a, b));
 
   // accroches possibles de chaque côté : le point lui-même s'il est déjà sur une route, sinon le plus près de chacune
   const hooks = (p: Pt) => {
@@ -337,7 +342,12 @@ export function planRoute(w: World, from: Pt, to: Pt): Plan {
       options.push({ pieces, reused: trip.path, score: pieces.length ? score : -1 });
     }
   const best = options.sort((m, n) => m.score - n.score)[0];
-  if (!best) return none('Deux routes ne peuvent pas se superposer');
+  if (!best)
+    return none(
+      [snapL(a, b), snapL(b, a)].every(p => crossesBuilding(w, p))
+        ? 'Un bâtiment est en travers'
+        : 'Deux routes ne peuvent pas se superposer',
+    );
   if (!best.pieces.length) return { ...none('Déjà reliés par la route'), reused: best.reused };
   return {
     pieces: best.pieces.map(p => p.points),
