@@ -5,6 +5,7 @@ import { ACTOR_BASE, ACTOR_LABEL, GREY, GRASS, INK, RES_COLOR, ROAD } from './th
 import { levelPips, pointAt } from './layout';
 import { ACTOR_DEFS } from '../sim/defs';
 import { inWater, MAPS } from '../sim/maps';
+import { Pops } from './pops';
 import { RES_NAME } from '../ui/buildings';
 
 const R = 30; // rayon de la pastille : sert aussi à la détection du toucher
@@ -109,8 +110,9 @@ function plus(g: G, x: number, y: number, alpha: number) {
 export class WorldView {
   private g: G;
   private labels = new Map<number, Phaser.GameObjects.Text>();
-  private pops = new Map<World['cash'][number], Phaser.GameObjects.Text>();
+  private pops: Pops;
   constructor(private scene: Phaser.Scene) {
+    this.pops = new Pops(scene);
     this.g = scene.add.graphics();
     scene.cameras.main.setBackgroundColor(GRASS);
   }
@@ -187,43 +189,14 @@ export class WorldView {
     const deg = degrees(w);
     for (const j of w.junctions) if ((deg.get(j.id) ?? 0) >= 3) this.crossing(j);
     for (const a of w.actors) this.actor(a, w.time);
-    this.money(w);
+    this.pops.draw(w.cash, w.time, id => {
+      const a = w.actors.find(x => x.id === id);
+      return a && { x: a.x, y: a.y - R - 6 };
+    });
     for (const [id, t] of this.labels)
       if (!w.actors.some(a => a.id === id)) {
         t.destroy(); // bâtiment démoli ou partie relancée
         this.labels.delete(id);
-      }
-  }
-
-  /** L'argent apparaît là où il est gagné (vert) ou dépensé (rouge). */
-  private money(w: World) {
-    const live = new Set<World['cash'][number]>();
-    for (const c of w.cash) {
-      const age = w.time - c.t,
-        a = age < POP_TIME && w.actors.find(x => x.id === c.id);
-      if (!a) continue;
-      live.add(c);
-      let t = this.pops.get(c);
-      if (!t) {
-        t = this.scene.add
-          .text(0, 0, `${c.v > 0 ? '+' : '−'}${String(Math.abs(c.v)).replace('.', ',')} €`, {
-            fontFamily: 'system-ui, sans-serif',
-            fontSize: '15px',
-            fontStyle: 'bold',
-            color: c.v > 0 ? '#17692c' : '#c0262c',
-            stroke: '#ffffff',
-            strokeThickness: 4,
-          })
-          .setOrigin(0.5)
-          .setDepth(1);
-        this.pops.set(c, t);
-      }
-      t.setPosition(a.x, a.y - R - 6 - age * 22).setAlpha(Math.min(1, 2 * (1 - age / POP_TIME)));
-    }
-    for (const [c, t] of this.pops)
-      if (!live.has(c)) {
-        t.destroy();
-        this.pops.delete(c);
       }
   }
 

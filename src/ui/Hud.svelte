@@ -9,7 +9,12 @@
   $effect(() => {
     if (ui.screen !== 'play') detail = false;
   });
-  const signed = (v: number) => `${v < -0.5 ? '−' : '+'}${Math.abs(Math.round(v))} €`;
+  const signed = (v: number) => `${Math.round(v) < 0 ? '−' : '+'}${Math.abs(Math.round(v))} €`;
+  const back = (n: number) => (n > 1 ? `${n} déchets recyclés ou réparés` : `${n} déchet recyclé ou réparé`);
+  const indexInfo = $derived({
+    title: 'Indice de circularité',
+    text: `Sur la dernière minute, déchets produits par les quartiers : ${ui.circ.emit} ; recyclés ou réparés : ${ui.circ.back}. Le reste attend, roule ou est perdu. Les objets rendus aux quartiers comptent comme de nouveaux déchets.`,
+  });
   const rows = $derived([
     ['Recycleurs (paquets recyclés)', ui.money.recycle],
     ['Fabricants (objets produits)', ui.money.fabricate],
@@ -17,6 +22,8 @@
     ['Entretien des bâtiments', ui.money.upkeep],
     ['Décharge', ui.money.dump],
   ] as const);
+  // total des lignes telles qu'affichées, pour que l'addition tombe juste (repris d'autman)
+  const total = $derived(rows.reduce((s, [, v]) => s + Math.round(v), 0));
 
   /** Texte de la bulle et explication de chaque événement. */
   const EVENTS = {
@@ -46,11 +53,26 @@
   <div class="toast" role="status">{ui.hint}</div>
   <div class="top">
     <div class="hud">
-      <button type="button" class="budget" aria-expanded={detail} onclick={() => (detail = !detail)}>
-        <span class:low={ui.budget < 25}>{Math.round(ui.budget)} €</span>
-        <small class:low={ui.money.net < -0.5}>{signed(ui.money.net)}/min {detail ? '▴' : '▾'}</small>
+      <div class="money">
+        <button type="button" class="budget" aria-expanded={detail} onclick={() => (detail = !detail)}>
+          <span class:low={ui.budget < 25}>{Math.round(ui.budget)} €</span>
+          <small class:low={total < 0}>{signed(total)} / min {detail ? '▴' : '▾'}</small>
+        </button>
+        {#if detail}
+          <dl class="detail">
+            {#each rows as [label, v] (label)}
+              <dt>{label}</dt>
+              <dd class:low={v < -0.5}>{signed(v)}</dd>
+            {/each}
+            <dt class="total">Par minute (hors construction)</dt>
+            <dd class="total" class:low={total < 0}>{signed(total)}</dd>
+          </dl>
+        {/if}
+      </div>
+      <button type="button" class="index" aria-describedby="boucle-tip" use:tooltip={indexInfo}>
+        <span>{pct(ui.index)}</span>
+        <small>{back(ui.circ.back)} sur {ui.circ.emit} (1 min)</small>
       </button>
-      <span>{pct(ui.index)}</span>
       <span>{mmss(ui.time)}</span>
       {#each events as event (event.kind)}
         <button
@@ -86,16 +108,6 @@
     </div>
   </div>
   {#if ui.news}<div class="news" role="status">{ui.news}</div>{/if}
-  {#if detail}
-    <dl class="detail">
-      {#each rows as [label, v] (label)}
-        <dt>{label}</dt>
-        <dd class:low={v < -0.5}>{signed(v)}</dd>
-      {/each}
-      <dt class="total">Par minute</dt>
-      <dd class="total" class:low={ui.money.net < -0.5}>{signed(ui.money.net)}</dd>
-    </dl>
-  {/if}
 {/if}
 
 <style>
@@ -170,10 +182,29 @@
       700 16px system-ui,
       sans-serif;
   }
+  .money {
+    position: relative;
+  }
+  .index {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 0;
+    border: 0;
+    background: none;
+    line-height: 1.1;
+    cursor: help;
+  }
+  .index small {
+    font-size: 14px;
+    font-weight: 600;
+  }
   .detail {
     position: absolute;
-    top: 100px;
-    left: 8px;
+    top: calc(100% + 8px);
+    left: 0;
+    z-index: 2;
+    white-space: nowrap;
     display: grid;
     grid-template-columns: auto auto;
     gap: 6px 20px;

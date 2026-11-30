@@ -6,9 +6,10 @@
   import TipsPage from './book/TipsPage.svelte';
   import ToolsPage from './book/ToolsPage.svelte';
   import { reducedMotion } from './book/motion';
-  import { HELP_PAGES } from './help';
+  import { guide } from './guide';
 
   let { onclose }: { onclose: () => void } = $props();
+  const HELP_PAGES = guide().HELP_PAGES;
   let page = $state(0);
   let dir = $state(1);
   const current = $derived(HELP_PAGES[page]);

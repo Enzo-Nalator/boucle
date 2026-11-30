@@ -1,13 +1,17 @@
 <script lang="ts">
-  import type { ActorKind } from '../../sim/types';
+  import type { ActorKind } from '../../mission1/sim/types';
   import { buildingSvg, slotsSvg, truckSvg } from '../buildings';
-  import { ACTOR_INFO, actorNumber, actorStats, type HelpPage } from '../help';
+  import { guide } from '../guide';
+  import type { HelpPage } from '../help';
   import { reducedMotion } from './motion';
+  import { ui } from '../store.svelte';
   import Glyph from './Glyph.svelte';
   import Heading from './Heading.svelte';
   import Spread from './Spread.svelte';
 
   let { page, n }: { page: HelpPage; n: number } = $props();
+  const { ACTOR_INFO, actorNumber, actorStats } = guide();
+  const grid = ui.mode === 'mission1';
   const uid = $props.id();
   const still = reducedMotion();
   const kinds = $derived(page.actors ?? []);
@@ -27,7 +31,7 @@
           { res: 'plastique' as const },
         ]
       : sel === 'recycleur'
-        ? [{ res: 'plastique' as const }, { res: 'plastique' as const }, { res: 'verre' as const, stuck: true }]
+        ? [{ res: 'plastique' as const }, { res: 'plastique' as const }, { res: 'verre' as const, stuck: !grid }]
         : sel === 'fabricant'
           ? [
               { res: 'plastique' as const, kind: 'matiere' as const },
@@ -35,7 +39,9 @@
             ]
           : sel === 'reparateur'
             ? [{ res: 'verre' as const, reusable: true }]
-            : [{ res: 'bio' as const }, { res: 'plastique' as const }],
+            : sel === 'garage'
+              ? []
+              : [{ res: 'bio' as const }, { res: 'plastique' as const }],
   );
   const ROUTE: Partial<Record<ActorKind, string>> = {
     recycleur: '#3ba7ff',
@@ -60,7 +66,7 @@
           <path d="M286 160 H232 L167 95 H164" stroke="#fff" stroke-width="2" stroke-dasharray="8 10" />
         </g>
         <g transform="translate(64 45)">{@html buildingSvg(sel)}</g>
-        <g transform="translate(114 151)">{@html slotsSvg(demo)}</g>
+        {#if demo.length}<g transform="translate(114 151)">{@html slotsSvg(demo)}</g>{/if}
         {#if !still}
           <g
             ><animateMotion dur="2.6s" repeatCount="indefinite" rotate="auto"
@@ -70,8 +76,8 @@
         {/if}
       </svg>
       <p class="hb-cap" style="max-width: 250px">
-        Les cases sous le bâtiment montrent ce qu’il stocke : la couleur donne la matière. Une case entourée de rouge
-        est un paquet coincé.
+        Les cases sous le bâtiment montrent ce qu’il stocke : la couleur donne la matière.
+        {grid ? 'Un point sombre signale un déchet contaminé.' : 'Une case entourée de rouge est un paquet coincé.'}
       </p>
     {/key}
   {/snippet}

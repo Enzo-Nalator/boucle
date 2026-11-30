@@ -1,10 +1,13 @@
-import type { ActorKind } from '../sim/types';
 import type { MapId } from '../sim/maps';
 import type { NextEvent } from '../modes/endless';
+import type { ActorKind as AnyKind } from '../mission1/sim/types';
 import type { Money } from '../sim/metrics';
 import type { Res } from '../sim/types';
 
-export type Tool = 'route' | 'delete' | 'upgrade' | 'renovate' | 'priority' | 'demolish' | `place:${ActorKind}`;
+export type Tool =
+  'route' | 'road' | 'delete' | 'upgrade' | 'renovate' | 'priority' | 'demolish' | 'sell' | `place:${AnyKind}`;
+/** `survie` : réseau infini à routes libres ; `mission1` : campagne, scénario sur grille. */
+export type Mode = 'survie' | 'mission1';
 
 /** Événement `game.events` qui demande à la scène de lancer une partie neuve. */
 export const START_EVENT = 'boucle:start';
@@ -17,6 +20,7 @@ export const ui = $state({
   map: 'plaine' as MapId,
   /** Message court expliquant un refus (construction sur l'eau, routes superposées…). */
   hint: '',
+  mode: 'survie' as Mode,
   paused: false,
   budget: 0,
   money: { recycle: 0, fabricate: 0, repair: 0, upkeep: 0, dump: 0, net: 0 } as Money,
@@ -26,6 +30,8 @@ export const ui = $state({
   /** Annonce d'une évolution de la partie (nouvelle matière, plus de déchets…). */
   news: '',
   index: 0,
+  /** Ce que compte l'indice sur la dernière minute : déchets émis, et recyclés ou réparés. */
+  circ: { emit: 0, back: 0 },
   time: 0,
   over: null as null | 'debordement' | 'faillite',
   /** Prochain événement annoncé dans la bulle du HUD. */

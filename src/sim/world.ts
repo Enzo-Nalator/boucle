@@ -1,6 +1,7 @@
 import { ACTOR_DEFS, DEMOLISH_REFUND, MIN_ACTOR_DISTANCE } from './defs';
 import { routeLength } from './geo';
 import { inWater, MAPS, type MapId } from './maps';
+import { investedValue, UPGRADE_RATIO } from './value';
 import { addPiece, cleanup, connect, planRoute, removeRoad } from './network';
 import type { ActorKind, Command, World } from './types';
 
@@ -46,15 +47,10 @@ export function refusal(w: World, c: Command): string | null {
   return null;
 }
 
-/** Une amélioration coûte cette part de la valeur du bâtiment. */
-export const UPGRADE_RATIO = 0.75;
+export { UPGRADE_RATIO };
 
 /** Argent investi dans un bâtiment de niveau `level` : achat + améliorations payées. */
-export function buildingValue(kind: ActorKind, level: number): number {
-  let value = ACTOR_DEFS[kind].cost;
-  for (let l = 1; l < level; l++) value += Math.round(value * UPGRADE_RATIO);
-  return value;
-}
+export const buildingValue = (kind: ActorKind, level: number): number => investedValue(ACTOR_DEFS[kind].cost, level);
 
 /** Prix de l'amélioration d'un bâtiment depuis `level`. */
 export const upgradeCost = (kind: ActorKind, level: number): number =>

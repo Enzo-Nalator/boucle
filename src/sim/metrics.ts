@@ -6,7 +6,8 @@ export const LOG_WINDOW = 60;
 /** Entrées du journal dans la fenêtre glissante (partagée par l'élagage et la métrique). */
 export const inWindow = (w: World, t: number): boolean => t > w.time - LOG_WINDOW;
 
-export function circularityIndex(w: World): number {
+/** Sur la fenêtre : déchets émis par les quartiers, et paquets recyclés ou réparés. L'indice est leur rapport. */
+export function circularityCounts(w: World): { emit: number; back: number } {
   let emit = 0,
     back = 0;
   for (const l of w.log) {
@@ -14,6 +15,11 @@ export function circularityIndex(w: World): number {
     if (l.ev === 'emit') emit++;
     else if (l.ev === 'recycle' || l.ev === 'repair') back++;
   }
+  return { emit, back };
+}
+
+export function circularityIndex(w: World): number {
+  const { emit, back } = circularityCounts(w);
   // la fenêtre glissante peut compter un recyclage dont l’émission vient d’en sortir : borné à 100 %
   return emit ? Math.min(1, back / emit) : 0;
 }

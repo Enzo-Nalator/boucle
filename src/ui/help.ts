@@ -10,6 +10,7 @@ import type { ActorKind } from '../sim/types';
 import { OUTAGE_FROM } from '../modes/endless';
 import { MAX_LEVEL, RENOVATE_COST, UPGRADE_RATIO } from '../sim/world';
 import type { Tool } from './store.svelte';
+import type { ActorKind as AnyKind } from '../mission1/sim/types';
 
 const fr = (n: number): string => String(n).replace('.', ',');
 
@@ -82,6 +83,10 @@ export const ALL_TOOLS: Tool[] = [
   'demolish',
 ];
 
+/** Prix affiché sur le bouton d'un outil (undefined : rien d'affiché). */
+export const toolCost = (tool: Tool): number | undefined =>
+  tool.startsWith('place:') ? ACTOR_DEFS[tool.slice('place:'.length) as ActorKind].cost : undefined;
+
 /** Titre et texte de l’infobulle d’un outil de la barre d’actions. */
 export function toolInfo(tool: Tool): { title: string; text: string } {
   if (tool.startsWith('place:')) {
@@ -131,7 +136,7 @@ export interface HelpPage {
   /** Précision affichée à côté du titre (ex. « 1/2 »). */
   subtitle?: string;
   paragraphs?: string[];
-  actors?: ActorKind[];
+  actors?: AnyKind[];
   tools?: Tool[];
 }
 

@@ -1,4 +1,6 @@
-import type { ActorKind, Res } from '../sim/types';
+import type { Res } from '../sim/types';
+// les bâtiments de la mission 1 englobent ceux de la survie (le garage en plus)
+import type { ActorKind } from '../mission1/sim/types';
 
 /** Matières en CSS (mêmes teintes que RES_COLOR du rendu Phaser). */
 export const RES_CSS: Record<Res, string> = {
@@ -24,6 +26,7 @@ const BASE: Record<ActorKind, string> = {
   fabricant: '#ffe9a8',
   reparateur: '#ffd3d3',
   decharge: '#d9cfc4',
+  garage: '#d6e4f0',
 };
 
 const r = (x: number, y: number, w: number, h: number, c: string) =>
@@ -76,6 +79,13 @@ function building(kind: ActorKind, res: Res): string {
         ]
           .map(([x, y]) => `<circle cx="${x}" cy="${y}" r="2" fill="#4a423b"/>`)
           .join('')
+      );
+    case 'garage':
+      return (
+        r(-17, -6, 34, 20, '#4e7fc4') +
+        t('#35598c', -20, -6, 20, -6, 0, -16) +
+        r(-10, -1, 20, 15, '#dfe6ee') +
+        [0, 1, 2, 3].map(i => r(-10, 1 + 3.5 * i, 20, 1.2, '#9aa0a6')).join('')
       );
   }
 }

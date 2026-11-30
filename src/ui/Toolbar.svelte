@@ -1,17 +1,17 @@
 <script lang="ts">
-  import { ACTOR_DEFS } from '../sim/defs';
-  import type { ActorKind } from '../sim/types';
   import { RES_CSS, RES_NAME } from './buildings';
-  import { ALL_TOOLS, toolInfo } from './help';
+  import { guide } from './guide';
   import { toolIcon } from './icons';
   import { ui } from './store.svelte';
   import { tooltip } from './tipAction';
 
-  const tools = ALL_TOOLS.map(tool => ({
-    tool,
-    label: toolInfo(tool).title,
-    cost: tool.startsWith('place:') ? ACTOR_DEFS[tool.slice('place:'.length) as ActorKind].cost : undefined,
-  }));
+  const tools = $derived(
+    guide().ALL_TOOLS.map(tool => ({
+      tool,
+      info: guide().toolInfo(tool),
+      cost: guide().toolCost(tool),
+    })),
+  );
   /** Matière du prochain recycleur : le choix du joueur, sinon la première qui n'en a pas. */
   const res = $derived(ui.pick ?? (ui.materials.find(m => !m.covered) ?? ui.materials[0])?.res);
 </script>
@@ -31,11 +31,11 @@
     {#each tools as t (t.tool)}
       <button
         type="button"
-        aria-label={t.label}
+        aria-label={t.info.title}
         aria-describedby="boucle-tip"
         aria-pressed={ui.tool === t.tool}
         onclick={() => (ui.tool = t.tool)}
-        use:tooltip={toolInfo(t.tool)}
+        use:tooltip={t.info}
       >
         <svg viewBox="0 0 24 24" aria-hidden="true">{@html toolIcon(t.tool)}</svg>
         {#if t.cost !== undefined}<span class="cost">{t.cost}</span>{/if}

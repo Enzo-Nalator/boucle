@@ -1,13 +1,13 @@
 import Phaser from 'phaser';
 import { createEndless, type Endless } from '../modes/endless';
 import { DT } from '../sim/defs';
-import { moneyPerMinute } from '../sim/metrics';
+import { circularityCounts, moneyPerMinute } from '../sim/metrics';
 import { RES_NAME } from '../ui/buildings';
 import type { Command, Pt } from '../sim/types';
 import { bestKey, browserStorage, saveBest } from '../ui/best';
 import { planRoute, refusal } from '../sim/world';
 import { resolve } from '../sim/network';
-import { START_EVENT, ui } from '../ui/store.svelte';
+import { ui } from '../ui/store.svelte';
 import { dragVerdict, hoverInfo, routeCommand, tapCommand, type DragInfo } from './input';
 import { snap45 } from './layout';
 import { INK } from './theme';
@@ -33,10 +33,17 @@ export class GameScene extends Phaser.Scene {
     super('game');
   }
 
+  /** Vrai quand la scène est relancée pour jouer (au démarrage, elle ne sert que de décor au menu). */
+  private play = false;
+
+  init(data: { play?: boolean }): void {
+    this.play = !!data.play;
+  }
+
   create(): void {
+    this.drag = null;
+    this.hover = null;
     this.endless = createEndless(Date.now() >>> 0, ui.map); // décor du menu, remplacé par startGame()
-    this.game.events.on(START_EVENT, this.startGame, this);
-    this.events.once('shutdown', () => this.game.events.off(START_EVENT, this.startGame, this));
     this.view = new WorldView(this);
     this.preview = this.add.graphics().setDepth(1);
     this.price = this.add
@@ -80,6 +87,7 @@ export class GameScene extends Phaser.Scene {
     this.input.on('pointerupoutside', out);
     this.input.on('gameout', out);
     this.input.on('gameout', () => (this.hover = null));
+    if (this.play) this.startGame();
   }
 
   /** Nouvelle partie propre : monde neuf, commandes, accumulateur, tracé et chiffres remis à zéro. */
@@ -93,10 +101,12 @@ export class GameScene extends Phaser.Scene {
     ui.news = '';
     ui.pick = null;
     ui.paused = false;
+    ui.tool = 'route';
     this.remember();
     this.publish();
     ui.budget = this.endless.world.budget;
     ui.index = 0;
+    ui.circ = { emit: 0, back: 0 };
     ui.time = 0;
     ui.over = null;
     ui.next = this.endless.nextEvent();
@@ -229,6 +239,7 @@ export class GameScene extends Phaser.Scene {
       const s = e.score();
       ui.budget = w.budget;
       ui.index = s.index;
+      ui.circ = circularityCounts(w);
       ui.time = s.time;
       ui.over = w.over;
       ui.next = e.nextEvent();
