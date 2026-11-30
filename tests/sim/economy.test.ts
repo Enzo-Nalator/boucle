@@ -1,3 +1,4 @@
+import type { Packet } from '../../src/sim/types';
 import { describe, expect, it } from 'vitest';
 import { FABRICATE_REVENUE, RECYCLE_REVENUE, START_BUDGET } from '../../src/sim/defs';
 import { moneyPerMinute } from '../../src/sim/metrics';
@@ -21,11 +22,11 @@ describe('montée en charge', () => {
   it('un objet rendu remplace un déchet neuf : le volume d’un quartier ne gonfle pas quand la boucle marche', () => {
     const w = createWorld(1);
     const q = place(w, 'quartier', 160, 360);
-    const object = {
+    const object: Packet = {
       id: 999,
       res: 'verre' as const,
       kind: 'objet' as const,
-      dirty: false,
+      dirt: 0,
       reusable: false,
       repaired: false,
     };
@@ -41,7 +42,7 @@ describe('d’où vient l’argent', () => {
     const w = createWorld(1);
     const r = w.actors.length;
     place(w, 'recycleur', 160, 360, 'verre');
-    w.actors[r].queue.push({ id: 999, res: 'verre', kind: 'dechet', dirty: false, reusable: false, repaired: false });
+    w.actors[r].queue.push({ id: 999, res: 'verre', kind: 'dechet', dirt: 0, reusable: false, repaired: false });
     run(w, 60);
     const m = moneyPerMinute(w);
     expect(m.recycle).toBeCloseTo(RECYCLE_REVENUE);

@@ -60,7 +60,7 @@ describe('entretien et pannes', () => {
     const t = place(w, 'tri', 0, 0);
     const a = w.actors.find(x => x.id === t)!;
     a.offlineUntil = 100;
-    a.queue.push({ id: 99, res: 'verre', kind: 'dechet', dirty: false, reusable: false, repaired: false });
+    a.queue.push({ id: 99, res: 'verre', kind: 'dechet', dirt: 0, reusable: false, repaired: false });
     const b = w.budget;
     run(w, 5);
     expect(w.budget).toBe(b);
@@ -81,7 +81,7 @@ describe('entretien et pannes', () => {
     link(w, t, d);
     const a = w.actors.find(x => x.id === t)!;
     a.offlineUntil = 100;
-    a.out.push({ id: 99, res: 'verre', kind: 'dechet', dirty: true, reusable: false, repaired: false });
+    a.out.push({ id: 99, res: 'verre', kind: 'dechet', dirt: 1, reusable: false, repaired: false });
     run(w, 2);
     expect(a.out.length).toBe(1);
   });

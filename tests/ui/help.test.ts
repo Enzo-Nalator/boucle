@@ -5,7 +5,7 @@ import { MAX_LEVEL, RENOVATE_COST, UPGRADE_RATIO } from '../../src/sim/world';
 import type { ActorKind } from '../../src/sim/types';
 import { ACTOR_INFO, ACTOR_ORDER, ALL_TOOLS, HELP_PAGES, actorNumber, actorStats, toolInfo } from '../../src/ui/help';
 
-const KINDS: ActorKind[] = ['quartier', 'tri', 'recycleur', 'fabricant', 'reparateur', 'decharge'];
+const KINDS: ActorKind[] = ['quartier', 'tri', 'recycleur', 'fabricant', 'reparateur', 'decharge', 'garage'];
 
 describe('ACTOR_INFO', () => {
   it('décrit chaque acteur avec un nom et un rôle', () => {
@@ -24,9 +24,9 @@ describe('fiches d’acteur', () => {
     }
   });
 
-  it('numérote les 6 acteurs de 01 à 06 dans l’ordre du jeu', () => {
-    expect(ACTOR_ORDER).toHaveLength(6);
-    expect(ACTOR_ORDER.map(actorNumber)).toEqual(['01', '02', '03', '04', '05', '06']);
+  it('numérote les 7 acteurs de 01 à 07 dans l’ordre du jeu', () => {
+    expect(ACTOR_ORDER).toHaveLength(7);
+    expect(ACTOR_ORDER.map(actorNumber)).toEqual(['01', '02', '03', '04', '05', '06', '07']);
   });
 
   it('formate les chiffres du simulateur en français', () => {
@@ -46,7 +46,7 @@ describe('revenus affichés', () => {
 
 describe('toolInfo', () => {
   it('donne un titre et un texte à chaque outil de la barre', () => {
-    expect(ALL_TOOLS).toHaveLength(11);
+    expect(ALL_TOOLS).toHaveLength(12);
     expect(new Set(ALL_TOOLS).size).toBe(ALL_TOOLS.length);
     for (const t of ALL_TOOLS) {
       const i = toolInfo(t);

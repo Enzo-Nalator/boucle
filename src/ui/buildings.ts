@@ -1,6 +1,4 @@
-import type { Res } from '../sim/types';
-// les bâtiments de la mission 1 englobent ceux de la survie (le garage en plus)
-import type { ActorKind } from '../mission1/sim/types';
+import type { ActorKind, Res } from '../sim/types';
 
 /** Matières en CSS (mêmes teintes que RES_COLOR du rendu Phaser). */
 export const RES_CSS: Record<Res, string> = {
@@ -97,12 +95,12 @@ export const buildingSvg = (kind: ActorKind, res: Res = 'plastique'): string =>
 /** Camion vu de côté, centré sur (0, 0), roulant vers +x : à placer dans un groupe animé (rotate="auto"). */
 export const truckSvg = (color: string, dirty = false): string =>
   `<rect x="-9" y="-5.5" width="18" height="11" fill="#2b2f36"/><rect x="-8" y="-4.5" width="12" height="9" fill="${color}"/><rect x="5" y="-3" width="3" height="6" fill="#dfe6ee"/>` +
-  (dirty ? '<circle cx="-2" r="2.2" fill="#2b2f36"/>' : '');
+  (dirty ? '<circle cx="-2" r="2.4" fill="#5a3214"/>' : '');
 
 export type SlotItem = {
   res: Res;
   kind?: 'dechet' | 'matiere' | 'objet';
-  dirty?: boolean;
+  dirt?: 0 | 1 | 2;
   stuck?: boolean;
   reusable?: boolean;
 };
@@ -130,7 +128,9 @@ export function slotsSvg(items: SlotItem[], n = 12): string {
         : k === 'matiere'
           ? `<circle cx="${cx}" cy="${cy}" r="4.4" fill="${c}"/>`
           : `<polygon points="${cx - 4.7},${cy + 4} ${cx + 4.7},${cy + 4} ${cx},${cy - 4.7}" fill="${c}"/>`;
-    if (p.dirty) out += `<circle cx="${cx}" cy="${cy}" r="1.7" fill="#2b2f36"/>`;
+    if (p.dirt === 1) out += `<circle cx="${cx}" cy="${cy}" r="2.4" fill="#5a3214"/>`;
+    else if (p.dirt === 2)
+      out += `<circle cx="${cx}" cy="${cy}" r="4" fill="#fff"/><path d="M${cx - 2.5} ${cy - 2.5}l5 5M${cx - 2.5} ${cy + 2.5}l5 -5" stroke="#5a3214" stroke-width="2"/>`;
     else if (p.reusable) out += `<path d="M${cx - 3} ${cy}h6M${cx} ${cy - 3}v6" stroke="#fff" stroke-width="2"/>`;
     if (p.stuck)
       out += `<rect x="${cx - 5.2}" y="${cy - 5.2}" width="10.4" height="10.4" fill="none" stroke="#e5484d" stroke-width="2"/>`;

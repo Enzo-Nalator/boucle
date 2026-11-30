@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { createEndless } from '../../src/modes/endless';
+import { createEndless } from '../../src/modes/director';
 import { circularityIndex } from '../../src/sim/metrics';
 import { createWorld } from '../../src/sim/world';
 import { run, place, link, playGoodGame } from '../helpers';

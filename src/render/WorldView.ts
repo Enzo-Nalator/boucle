@@ -9,7 +9,8 @@ import { Pops } from './pops';
 import { RES_NAME } from '../ui/buildings';
 
 const R = 30; // rayon de la pastille : sert aussi à la détection du toucher
-const WHITE = 0xffffff;
+const WHITE = 0xffffff,
+  DIRT = 0x5a3214;
 const ROAD_W = 22, // deux voies
   LANE = 5.5;
 const COLS = 6,
@@ -65,6 +66,12 @@ function building(g: G, a: Actor) {
       rect(g, x - 2.5, y - 2, 5, 14, WHITE);
       rect(g, x - 7, y + 2.5, 14, 5, WHITE);
       break;
+    case 'garage': // toit, porte à lames
+      rect(g, x - 17, y - 6, 34, 20, 0x4e7fc4);
+      tri(g, 0x35598c, x - 20, y - 6, x + 20, y - 6, x, y - 16);
+      rect(g, x - 10, y - 1, 20, 15, 0xdfe6ee);
+      for (let i = 0; i < 4; i++) rect(g, x - 10, y + 1 + 3.5 * i, 20, 1.2, 0x9aa0a6);
+      break;
     case 'decharge':
       tri(g, 0x8b7d70, x - 20, y + 14, x + 20, y + 14, x, y - 14);
       tri(g, 0x6e6258, x - 4, y + 14, x + 20, y + 14, x + 6, y - 2);
@@ -79,8 +86,19 @@ function building(g: G, a: Actor) {
   }
 }
 
-/** Camion sur la voie de droite ; la caisse a la couleur de la matière, point sombre = contaminé, croix = réparable. */
-function truck(g: G, r: Route, d: number, dir: 1 | -1, p: Packet) {
+/** Marque d'un déchet : point brun = sale, croix brune sur fond blanc = très sale, croix blanche = réutilisable. */
+function mark(g: G, p: Packet, x: number, y: number, alpha: number) {
+  if (p.dirt === 1) g.fillStyle(DIRT, alpha).fillCircle(x, y, 2.4);
+  else if (p.dirt === 2) {
+    g.fillStyle(WHITE, alpha).fillCircle(x, y, 4);
+    g.lineStyle(2, DIRT, alpha)
+      .lineBetween(x - 2.5, y - 2.5, x + 2.5, y + 2.5)
+      .lineBetween(x - 2.5, y + 2.5, x + 2.5, y - 2.5);
+  } else if (p.kind === 'dechet' && p.reusable) plus(g, x, y, alpha);
+}
+
+/** Camion sur la voie de droite ; la caisse a la couleur de la matière (une bande par paquet s'il en porte plusieurs). */
+function truck(g: G, r: Route, d: number, dir: 1 | -1, load: Packet[]) {
   const here = pointAt(r.points, d),
     back = pointAt(r.points, d - 2),
     front = pointAt(r.points, d + 2);
@@ -91,13 +109,13 @@ function truck(g: G, r: Route, d: number, dir: 1 | -1, p: Packet) {
     new Phaser.Math.Vector2(here.x - s * LANE + 1.1 * (u * c - v * s), here.y + c * LANE + 1.1 * (u * s + v * c));
   const box = (u0: number, u1: number, v: number, col: number) =>
     g.fillStyle(col, 1).fillPoints([at(u0, -v), at(u1, -v), at(u1, v), at(u0, v)], true);
+  const n = Math.min(load.length, 4);
   box(-9, 5, 4.8, 0x2b2f36); // contour
-  box(-8, 4, 3.8, RES_COLOR[p.res]); // caisse
+  for (let k = 0; k < n; k++) box(-8 + (12 * k) / n, -8 + (12 * (k + 1)) / n, 3.8, RES_COLOR[load[k].res]); // caisse
   box(4, 9, 3.8, 0x2b2f36); // cabine
   box(5, 8, 2.4, 0xdfe6ee);
   const m = at(-2, 0);
-  if (p.dirty) g.fillStyle(INK, 1).fillCircle(m.x, m.y, 2.2);
-  else if (p.kind === 'dechet' && p.reusable) plus(g, m.x, m.y, 1);
+  if (load.length === 1) mark(g, load[0], m.x, m.y, 1);
 }
 
 /** Croix blanche : déchet réutilisable, un réparateur peut le prendre. */
@@ -185,7 +203,7 @@ export class WorldView {
     this.roads(w);
     for (const r of w.routes) this.bridge(w, r.points, r.length, ROAD_W / 2 + 3);
     const byId = new Map(w.routes.map(r => [r.id, r]));
-    for (const t of w.trucks) truck(g, byId.get(t.road)!, t.d, t.dir, t.packet);
+    for (const t of w.trucks) truck(g, byId.get(t.road)!, t.d, t.dir, t.load);
     const deg = degrees(w);
     for (const j of w.junctions) if ((deg.get(j.id) ?? 0) >= 3) this.crossing(j);
     for (const a of w.actors) this.actor(a, w.time);
@@ -238,10 +256,10 @@ export class WorldView {
     // stock : une case par place de la file, colorée par matière (carré = déchet, rond = matière, triangle = objet)
     const items = [...a.queue, ...a.out],
       n = Math.min(cap, 12),
-      rows = Math.ceil(n / COLS),
+      rows = Math.ceil(n / COLS), // un garage ne stocke rien : pas de cases
       by = a.y + R + 4,
       x0 = a.x - (COLS * STEP - 2) / 2;
-    g.fillStyle(WHITE, 0.9 * alpha).fillRoundedRect(x0 - 3, by - 3, COLS * STEP + 1, rows * STEP + 4, 5);
+    if (n) g.fillStyle(WHITE, 0.9 * alpha).fillRoundedRect(x0 - 3, by - 3, COLS * STEP + 1, rows * STEP + 4, 5);
     for (let i = 0; i < n; i++) {
       const p = items[i],
         cx = x0 + (i % COLS) * STEP + 4,
@@ -254,8 +272,7 @@ export class WorldView {
       if (p.kind === 'dechet') g.fillRect(cx - 4, cy - 4, 8, 8);
       else if (p.kind === 'matiere') g.fillCircle(cx, cy, 4.4);
       else g.fillTriangle(cx - 4.7, cy + 4, cx + 4.7, cy + 4, cx, cy - 4.7);
-      if (p.dirty) g.fillStyle(INK, alpha).fillCircle(cx, cy, 1.7);
-      else if (p.kind === 'dechet' && p.reusable) plus(g, cx, cy, alpha);
+      mark(g, p, cx, cy, alpha);
       if ((p.stuck ?? 0) > STUCK_SHOW) g.lineStyle(2, 0xe5484d, alpha).strokeRect(cx - 5.2, cy - 5.2, 10.4, 10.4);
     }
     const stuck = items.some(p => (p.stuck ?? 0) > STUCK_SHOW);

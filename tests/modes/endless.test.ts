@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { createEndless, MAX_QUARTIERS, SPAWN } from '../../src/modes/endless';
+import { createEndless, MAX_QUARTIERS, SPAWN } from '../../src/modes/director';
 import { inWater, MAP_IDS } from '../../src/sim/maps';
 import { DT } from '../../src/sim/defs';
 

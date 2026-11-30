@@ -2,12 +2,10 @@
   import { FABRICATE_REVENUE, RECYCLE_REVENUE } from '../../sim/defs';
   import { buildingSvg, slotsSvg, truckSvg, warnSvg } from '../buildings';
   import type { HelpPage } from '../help';
-  import { ui } from '../store.svelte';
   import { reducedMotion } from './motion';
   import Heading from './Heading.svelte';
   import Spread from './Spread.svelte';
 
-  const grid = ui.mode === 'mission1';
   let { page, n }: { page: HelpPage; n: number } = $props();
   const uid = $props.id();
   const still = reducedMotion();
@@ -69,14 +67,14 @@
           >{@html slotsSvg([
             { res: 'plastique' },
             { res: 'verre', reusable: true },
-            { res: 'plastique', dirty: true },
+            { res: 'plastique', dirt: 1 as const },
             { res: 'verre', kind: 'matiere' },
             { res: 'plastique', kind: 'objet' },
           ])}</g
         >
         <g font-family="system-ui, sans-serif" font-size="12" font-weight="700" fill="#2b2f36" text-anchor="middle">
           <text x="150" y="272">■ déchet → ● matière → ▲ objet</text>
-          <text x="150" y="292">✚ réparable · • sale</text>
+          <text x="150" y="292">✚ réparable · ● sale · ✖ très sale</text>
         </g>
       </svg>
     {:else}
@@ -92,13 +90,13 @@
           <path d="M110 200 H135 L175 160 V110 H190" stroke="#fff" stroke-width="2" stroke-dasharray="8 10" />
         </g>
         <g transform="translate(30 160) scale(.8)">{@html buildingSvg('quartier')}</g>
-        <g transform="translate(190 70) scale(.8)">{@html buildingSvg(grid ? 'tri' : 'recycleur', 'plastique')}</g>
+        <g transform="translate(190 70) scale(.8)">{@html buildingSvg('recycleur', 'plastique')}</g>
         <g transform="translate(190 200) scale(.8)" opacity=".4">{@html buildingSvg('decharge')}</g>
         <g transform="translate(70 247) scale(.8)"
           >{@html slotsSvg([
             { res: 'plastique' },
             { res: 'verre' },
-            { res: 'plastique', dirty: true },
+            { res: 'plastique', dirt: 1 as const },
             { res: 'bio' },
             { res: 'plastique' },
             { res: 'verre' },
@@ -106,7 +104,7 @@
           ])}</g
         >
         <g transform="translate(230 157) scale(.8)"
-          >{@html slotsSvg([{ res: 'plastique' }, { res: 'verre', stuck: !grid }], 8)}</g
+          >{@html slotsSvg([{ res: 'plastique' }, { res: 'verre', stuck: true }], 8)}</g
         >
         <g transform="translate(262 80) scale(.9)">{@html warnSvg()}</g>
         {#if !still}

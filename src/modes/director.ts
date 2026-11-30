@@ -1,7 +1,8 @@
 import { nextRandom } from '../sim/rng';
 import { step } from '../sim/step';
 import { circularityIndex } from '../sim/metrics';
-import { applyCommand, createWorld } from '../sim/world';
+import { addPiece, applyCommand, createWorld } from '../sim/world';
+import { infini, type Scenario } from '../scenarios';
 import { distToPolyline } from '../sim/geo';
 import type { Command, Pt, Res, World } from '../sim/types';
 import { MAP_H, MAP_W, type MapId } from '../sim/maps';
@@ -57,17 +58,39 @@ function spawnQuartier(w: World): boolean {
 }
 const CYCLE = ['quartier', 'matiere', 'contamination', 'emission'] as const;
 
-export function createEndless(seed: number, map: MapId = 'plaine'): Endless {
-  const world = createWorld(seed, map);
-  spawnQuartier(world);
-  let tick = 0;
-  const full = () => world.actors.filter(a => a.kind === 'quartier').length >= MAX_QUARTIERS;
+/** Monde de départ d'un scénario : ses bâtiments et ses routes sont offerts. */
+function build(seed: number, scenario: Scenario): World {
+  const w = createWorld(seed, scenario.map);
+  w.budget = Infinity;
+  for (const { locked, ...a } of scenario.actors) {
+    if (!applyCommand(w, { type: 'place', ...a })) throw new Error(`scénario ${scenario.id} : ${a.kind} refusé`);
+    if (locked) w.actors[w.actors.length - 1].locked = true;
+  }
+  for (const r of scenario.roads) addPiece(w, r.points, r.locked);
+  w.budget = scenario.budget;
+  Object.assign(w.prices, scenario.prices);
+  if (scenario.quartiers === 'random') spawnQuartier(w);
+  return w;
+}
+
+export function createRun(seed: number, scenario: Scenario): Endless {
+  const world = build(seed, scenario);
+  const slots = scenario.quartiers === 'random' ? null : scenario.quartiers;
+  let tick = 0,
+    slot = 0;
+  const full = () =>
+    slots ? slot >= slots.length : world.actors.filter(a => a.kind === 'quartier').length >= MAX_QUARTIERS;
+  const arrive = () => {
+    if (!slots) return void spawnQuartier(world);
+    // un emplacement occupé par le joueur est sauté
+    while (slot < slots.length && !applyCommand(world, { type: 'place', kind: 'quartier', ...slots[slot++] }));
+  };
 
   function direct() {
     const w = world;
     switch (CYCLE[tick % CYCLE.length]) {
       case 'quartier':
-        if (!full()) spawnQuartier(w);
+        if (!full()) arrive();
         break;
       case 'matiere': {
         const r = NEW_RES.find(x => !w.activeRes.includes(x));
@@ -93,6 +116,7 @@ export function createEndless(seed: number, map: MapId = 'plaine'): Endless {
     world,
     step(cmds) {
       step(world, cmds);
+      if (!world.over && scenario.goal?.(world)) world.over = 'victoire';
       if (!world.over && world.time >= (tick + 1) * TICK - EPS) direct();
     },
     score: () => ({ time: world.time, index: circularityIndex(world) }),
@@ -119,3 +143,6 @@ export function createEndless(seed: number, map: MapId = 'plaine'): Endless {
     },
   };
 }
+
+/** Le mode « Réseau infini » : le scénario vide d'une carte. */
+export const createEndless = (seed: number, map: MapId = 'plaine'): Endless => createRun(seed, infini(map));

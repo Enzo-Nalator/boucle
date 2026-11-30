@@ -4,13 +4,11 @@ Jeu de gestion sur l'économie circulaire : on relie quartiers, tris, recycleurs
 décharges pour que les déchets reviennent en objets. L'indice de circularité (recyclé + réparé / émis) mesure la
 partie.
 
-Deux modes :
+Un seul moteur ; chaque mode est un **scénario** (`src/scenarios.ts`) : carte, budget, éléments de départ (dont
+certains indestructibles), arrivée des quartiers, prix éventuels et condition de réussite.
 
-- **Réseau infini** (survie) : routes libres à double sens qui se branchent entre elles, trois cartes (plaine,
-  rivière, lacs), jusqu'au débordement ou à la faillite.
-- **Campagne, mission 1** : sur une grille, une route principale en boucle est déjà tracée et une base peu rentable
-  est offerte (quartier, tri, un recycleur, fabricant, décharge). Routes en L, garage pour les camions, vente des
-  bâtiments. Sans condition de victoire pour l'instant.
+- **Réseau infini** : trois cartes (plaine, rivière, lacs), rien au départ, jusqu'au débordement ou à la faillite.
+- **Campagne, mission 1** : une boucle et une base incomplète. Condition de réussite à définir.
 
 ## Commandes
 - `npm install` : installe les dépendances (Node >= 20.9).
@@ -20,12 +18,11 @@ Deux modes :
 - `npm run build` : build de production.
 
 ## Organisation
-- `src/sim` : simulation pure TypeScript du réseau infini (sans Phaser, DOM ni `Math.random`).
-- `src/modes` : directeur du mode « Réseau infini » (`endless.ts`).
+- `src/sim` : simulation pure TypeScript (sans Phaser, DOM ni `Math.random`).
+- `src/scenarios.ts` : les scénarios (données seulement). Une nouvelle mission s'ajoute ici, sans code de jeu.
+- `src/modes/director.ts` : monte un scénario et déclenche ses événements.
 - `src/render` : rendu et saisie Phaser.
-- `src/mission1` : la mission 1 (simulation sur grille, directeur, rendu, aide), même découpage.
-- `src/ui` : interface Svelte partagée (menu, HUD, barre d'outils, aide, pause, fin de partie) ; `guide.ts` choisit
-  l'aide et les outils selon le mode.
+- `src/ui` : interface Svelte (menu, HUD, barre d'outils, aide, pause, fin de partie).
 - `docs/superpowers` : spec, plans et retours.
 
 ## Documentation

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { buildingSvg, truckSvg } from '../buildings';
-  import { guide } from '../guide';
+  import { START_BUDGET } from '../../sim/defs';
   import type { HelpPage } from '../help';
   import { reducedMotion } from './motion';
   import Heading from './Heading.svelte';
@@ -56,7 +56,7 @@
     <Heading {n} title={page.title} />
     <div class="hb-card hb-pop" style="--i:2; transform: rotate(-1.2deg)">{paras[0]}</div>
     <div class="gauges hb-pop" style="--i:3">
-      <span class="hb-chip">{guide().budget} €</span><span class="hb-chip">42 %</span>
+      <span class="hb-chip">{START_BUDGET} €</span><span class="hb-chip">42 %</span>
       <div>
         <span class="hb-tag">HUD</span>
         <p class="hb-cap">{paras[1]}</p>

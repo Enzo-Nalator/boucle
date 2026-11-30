@@ -11,7 +11,11 @@
     if (e.key === 'Escape' && ui.screen === 'play' && !helpOpen) ui.paused = !ui.paused;
   }
   function quit() {
-    saveBest(browserStorage, { time: ui.time, index: ui.index }, bestKey(ui.mode === 'mission1' ? 'mission1' : ui.map));
+    saveBest(
+      browserStorage,
+      { time: ui.time, index: ui.index },
+      bestKey(ui.scenario === 'infini' ? ui.map : ui.scenario),
+    );
     ui.paused = false;
     ui.screen = 'menu';
   }

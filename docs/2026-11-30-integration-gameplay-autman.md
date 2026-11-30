@@ -38,22 +38,31 @@ Branche : `integration/gameplay-autman`, fusion de `gameplay` (prioritaire) et `
 - Vente des bâtiments.
 - Sens du pourcentage affiché sous l'indice, total d'argent qui tombe juste.
 
-## 3. Choix de fusion
+## 3. Fusion en un seul moteur
 
-- Le scénario d'`autman` est la **mission 1** de la campagne, avec son moteur dans `src/mission1` et ses tests dans
-  `tests/mission1`. Le réseau infini garde le moteur de `gameplay`. Ses règles (garage, vente, grille, tri obligatoire)
-  ne sont pas ajoutées au réseau infini.
-- Interface commune ; `src/ui/guide.ts` choisit aide et outils selon le mode.
-- Reprises de `gameplay` dans la mission 1, car décidées en priorité : menu pause, gains flottants, halo et prix au
-  survol, amélioration au prix du bâtiment, remboursement des améliorations à la vente, réparateur payé 6 €.
-- Gardés de la mission : ses prix (recyclage 3 €, objet 1,5 €, décharge 2,5 €, route 4 € la case).
-- Reprises d'`autman` dans l'interface commune : explication de l'indice, « / min » et total arrondi, détail ancré sous
-  le budget.
-- Les tests d'`autman` sont tous importés ; deux ont été adaptés aux règles reprises (prix d'amélioration, ligne
-  « réparation » dans l'argent).
+La première fusion gardait deux moteurs côte à côte (commit `69b30e3`). Ils sont réunis : la base est le moteur de
+`gameplay`, et la mission 1 n'est plus qu'un scénario (`src/scenarios.ts`).
+
+| Sujet | Règle retenue |
+|---|---|
+| Routes | réseau libre ; la grille disparaît, les positions de la mission sont converties (cases de 80 px) |
+| Saleté | propre, sale (recyclable ou réparable à moitié prix), très sale (décharge uniquement) |
+| Probabilités | sale 10 % au départ, +5 % par événement, 40 % au plus ; très sale : un tiers de cette part |
+| Centre de tri | facultatif ; lave les déchets sales ; se trompe parfois |
+| Décharge | n'accepte que les très sales, 0,50 € le paquet |
+| Paquet sans preneur | attend sans limite ; le bâtiment finit par se remplir |
+| Départ | 0,5 s dans le bâtiment ; le bâtiment le plus plein envoie en premier |
+| Garage | ajouté : +25 % de vitesse et +1 paquet par camion et par niveau |
+| Prix | ceux de `gameplay`, remplaçables par scénario |
+| Carrefours, démolition, priorité | ceux de `gameplay` |
+| Indestructible | drapeau `locked` sur les bâtiments et routes d'un scénario (boucle de la mission 1) |
+
+Repris d'`autman` : le scénario, le garage, le délai de départ, l'ordre d'envoi, l'explication de l'indice.
+Abandonnés : grille, tri obligatoire, vente (remplacée par la démolition), ses prix, décharge à 2,50 €.
 
 ## 4. Reste à faire
 
-- Condition de victoire de la mission 1.
-- Équilibrage des deux modes (non mesuré pour la mission avec les règles reprises).
+- Condition de réussite de la mission 1 (à décider avec `autman`). Proposition : chaque matière en jeu recyclée dans la
+  dernière minute, circularité ≥ 70 % et revenu positif, tenus 60 s, pas avant 4:00.
+- Équilibrage : sans action, la mission 1 déborde vers 90 s.
 - Affichage sur téléphone non testé.

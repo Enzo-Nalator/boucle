@@ -1,4 +1,14 @@
-import { ACTOR_DEFS, CROSS_RADIUS, CROSS_SLOW, DT, ROUTE_SPEED, TRUCKS_PER_LINK } from './defs';
+import {
+  ACTOR_DEFS,
+  CROSS_RADIUS,
+  CROSS_SLOW,
+  DT,
+  DWELL,
+  GARAGE,
+  ROUTE_SPEED,
+  TRUCKS_PER_LINK,
+  VERY_DIRTY_RATIO,
+} from './defs';
 import { accepts, processActor } from './actors';
 import { inWindow } from './metrics';
 import { degrees, distancesTo, leave } from './network';
@@ -7,7 +17,6 @@ import { applyCommand } from './world';
 import type { Actor, ActorKind, Command, Packet, World } from './types';
 
 const OVERFLOW_LIMIT = 5,
-  STUCK_LIMIT = 8,
   LOAD_PX = 150, // un paquet d'avance chez un destinataire « vaut » 150 px de trajet en plus
   EPS = 1e-9;
 
@@ -16,9 +25,11 @@ function emit(w: World, a: Actor) {
   while (a.credit >= 1 - EPS) {
     a.credit -= 1;
     const res = w.activeRes[Math.floor(nextRandom(w) * w.activeRes.length)];
-    const dirty = nextRandom(w) < w.contamination;
+    const draw = nextRandom(w),
+      veryDirty = w.contamination * VERY_DIRTY_RATIO;
+    const dirt = draw < veryDirty ? 2 : draw < veryDirty + w.contamination ? 1 : 0;
     const reusable = nextRandom(w) < 0.3;
-    a.queue.push({ id: w.nextId++, res, kind: 'dechet', dirty, reusable, repaired: false });
+    a.queue.push({ id: w.nextId++, res, kind: 'dechet', dirt, reusable, repaired: false });
     w.log.push({ t: w.time, ev: 'emit' });
   }
 }
@@ -27,8 +38,8 @@ function emit(w: World, a: Actor) {
 function tiers(from: Actor, p: Packet): ActorKind[] {
   if (p.kind === 'matiere') return ['fabricant'];
   if (p.kind === 'objet') return ['quartier'];
-  if (from.kind === 'quartier') return ['tri', 'reparateur', 'recycleur', 'decharge'];
-  return p.dirty ? ['decharge'] : ['reparateur', 'recycleur'];
+  if (p.dirt === 2) return ['decharge']; // un très sale file droit à la décharge
+  return from.kind === 'quartier' ? ['tri', 'reparateur', 'recycleur'] : ['reparateur', 'recycleur'];
 }
 
 /**
@@ -50,7 +61,7 @@ function choose(w: World, from: Actor, p: Packet): Actor | 'attendre' | null {
         link = 0;
       for (const t of w.trucks)
         if (t.to === x.id) {
-          inbound++;
+          inbound += t.load.length;
           if (t.from === from.id) link++;
         }
       const load = x.queue.length + inbound;
@@ -67,76 +78,90 @@ function choose(w: World, from: Actor, p: Packet): Actor | 'attendre' | null {
 
 /** Le centre de tri se trompe parfois : le paquet propre part chez un recycleur d'une autre matière. */
 function missort(w: World, tri: Actor, p: Packet, to: Actor): Actor {
-  if (tri.kind !== 'tri' || p.dirty || nextRandom(w) >= Math.max(0.01, 0.1 - 0.03 * (tri.level - 1))) return to;
+  if (tri.kind !== 'tri' || p.dirt === 2 || nextRandom(w) >= Math.max(0.01, 0.1 - 0.03 * (tri.level - 1))) return to;
   const wrong = w.actors.filter(x => x.kind === 'recycleur' && !accepts(x, p) && distancesTo(w, x.id).has(tri.id));
   return wrong.length ? wrong[Math.floor(nextRandom(w) * wrong.length)] : to;
 }
 
+/** Meilleur niveau parmi les garages en service reliés à une route ; 0 sans garage. */
+export function garageLevel(w: World): number {
+  const gs = w.actors.filter(
+    a => a.kind === 'garage' && a.offlineUntil <= w.time && w.routes.some(r => r.a === a.id || r.b === a.id),
+  );
+  return Math.max(0, ...gs.map(a => a.level));
+}
+
 /**
- * Envoie les paquets en attente (quartier : queue ; autres : out). Un paquet qui ne peut pas partir n'empêche pas les
- * suivants de passer. Hors quartier, un paquet dont personne d'atteignable ne veut pendant STUCK_LIMIT secondes est
- * jeté (fuite ; pas de fuite tant que l'acteur n'a aucune route) : un déchet mal aiguillé ne bloque jamais la chaîne.
+ * Envoie les paquets prêts (quartier : queue ; autres : out). Un paquet qui ne peut pas partir n'empêche pas les
+ * suivants de passer ; il attend aussi longtemps qu'il le faut, quitte à remplir le bâtiment. Avec un garage, un
+ * camion emporte aussi les autres paquets prêts qui vont au même endroit, jusqu'à `cap`.
  */
-function dispatch(w: World, a: Actor) {
+function dispatch(w: World, a: Actor, cap: number) {
   if (a.kind === 'decharge') return;
   const src = a.kind === 'quartier' ? a.queue : a.out;
-  const linked = w.routes.some(r => r.a === a.id || r.b === a.id);
-  let i = 0;
-  while (i < src.length) {
+  for (const p of src) p.ready ??= w.time + DWELL;
+  const waiting = (p: Packet) => p.ready! > w.time + EPS;
+  for (let i = 0; i < src.length;) {
     const p = src[i],
-      to = choose(w, a, p);
-    if (to === null && a.kind !== 'quartier') {
-      p.stuck = (p.stuck ?? 0) + DT;
-      if (linked && p.stuck > STUCK_LIMIT) {
-        src.splice(i, 1);
-        w.log.push({ t: w.time, ev: 'leak' });
-        continue;
-      }
-    }
+      to = waiting(p) ? 'attendre' : choose(w, a, p);
+    if (to === null) p.stuck = (p.stuck ?? 0) + DT;
     if (to === null || to === 'attendre') {
       i++;
       continue;
     }
-    p.stuck = undefined;
-    const dest = missort(w, a, p, to);
-    src.splice(i, 1);
-    w.trucks.push({ packet: p, from: a.id, to: dest.id, ...leave(w, a.id, dest.id)! });
+    const dest = missort(w, a, p, to),
+      load = src.splice(i, 1);
+    for (let j = i; j < src.length && load.length < cap;) {
+      const q = src[j];
+      if (!waiting(q) && choose(w, a, q) === to && missort(w, a, q, to) === dest) load.push(...src.splice(j, 1));
+      else j++;
+    }
+    for (const q of load) {
+      delete q.ready;
+      delete q.stuck;
+    }
+    w.trucks.push({ load, from: a.id, to: dest.id, ...leave(w, a.id, dest.id)! });
   }
 }
 
-/** Fait rouler les camions ; à chaque nœud, ils prennent le plus court chemin vers leur destinataire. */
-function advance(w: World) {
+function deliver(w: World, dest: Actor, p: Packet) {
+  if (dest.kind !== 'quartier') return void dest.queue.push(p);
+  dest.returns.push({
+    at: w.time + (p.repaired ? 120 : 60),
+    packet: { ...p, id: w.nextId++, kind: 'dechet', dirt: 0, reusable: true, repaired: false },
+  });
+}
+
+/**
+ * Fait rouler les camions ; à chaque nœud, ils prennent le plus court chemin vers leur destinataire. Arrivé, un
+ * camion livre ce qui entre et attend devant avec le reste.
+ */
+function advance(w: World, speed: number) {
   const deg = degrees(w),
     busy = new Set(w.junctions.filter(j => (deg.get(j.id) ?? 0) >= 3).map(j => j.id)),
     roads = new Map(w.routes.map(r => [r.id, r]));
+  const lose = (n: number) => {
+    for (let i = 0; i < n; i++) w.log.push({ t: w.time, ev: 'leak' });
+  };
   w.trucks = w.trucks.filter(t => {
     const r = roads.get(t.road)!,
       slow = (busy.has(r.a) && t.d < CROSS_RADIUS) || (busy.has(r.b) && r.length - t.d < CROSS_RADIUS);
-    t.d = Math.max(0, Math.min(r.length, t.d + t.dir * ROUTE_SPEED * (slow ? CROSS_SLOW : 1) * DT));
+    t.d = Math.max(0, Math.min(r.length, t.d + t.dir * speed * (slow ? CROSS_SLOW : 1) * DT));
     if (t.dir === 1 ? t.d < r.length : t.d > 0) return true;
     const node = t.dir === 1 ? r.b : r.a;
     if (node !== t.to) {
       const next = leave(w, node, t.to);
       if (next) Object.assign(t, next);
-      else w.log.push({ t: w.time, ev: 'leak' }); // la route a disparu devant lui
+      else lose(t.load.length); // la route a disparu devant lui
       return !!next;
     }
     const dest = w.actors.find(a => a.id === t.to)!;
-    if (!accepts(dest, t.packet)) {
-      w.log.push({ t: w.time, ev: 'leak' });
-      return false;
-    }
-    if (dest.kind === 'quartier') {
-      const p = t.packet;
-      dest.returns.push({
-        at: w.time + (p.repaired ? 120 : 60),
-        packet: { ...p, id: w.nextId++, kind: 'dechet', dirty: false, reusable: true, repaired: false },
-      });
-      return false;
-    }
-    if (dest.queue.length >= ACTOR_DEFS[dest.kind].capacity) return true; // attend en bout de route
-    dest.queue.push(t.packet);
-    return false;
+    const ok = t.load.filter(p => accepts(dest, p));
+    lose(t.load.length - ok.length); // erreur de tri : refusé à l'arrivée
+    t.load = ok;
+    while (t.load.length && (dest.kind === 'quartier' || dest.queue.length < ACTOR_DEFS[dest.kind].capacity))
+      deliver(w, dest, t.load.shift()!);
+    return t.load.length > 0;
   });
 }
 
@@ -157,8 +182,12 @@ export function step(w: World, commands: Command[]): void {
     }
   }
   for (const a of w.actors) if (on(a)) processActor(w, a);
-  for (const a of w.actors) if (on(a)) dispatch(w, a);
-  advance(w);
+  const level = garageLevel(w),
+    pending = (a: Actor) => (a.kind === 'quartier' ? a.queue : a.out).length;
+  // les plus pleins envoient d'abord : un quartier ancien ne confisque pas les places
+  for (const a of [...w.actors].sort((x, y) => pending(y) - pending(x)))
+    if (on(a)) dispatch(w, a, 1 + GARAGE.load * level);
+  advance(w, ROUTE_SPEED * (1 + GARAGE.speed * level));
   for (const a of w.actors) {
     if (a.kind !== 'quartier') continue;
     a.overflowT = a.queue.length >= ACTOR_DEFS.quartier.capacity ? a.overflowT + DT : 0;

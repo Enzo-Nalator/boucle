@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
-import { createEndless, type Endless } from '../modes/endless';
+import { createRun, type Endless } from '../modes/director';
+import { CAMPAIGN, infini, type Scenario } from '../scenarios';
 import { DT } from '../sim/defs';
 import { circularityCounts, moneyPerMinute } from '../sim/metrics';
 import { RES_NAME } from '../ui/buildings';
@@ -7,11 +8,14 @@ import type { Command, Pt } from '../sim/types';
 import { bestKey, browserStorage, saveBest } from '../ui/best';
 import { planRoute, refusal } from '../sim/world';
 import { resolve } from '../sim/network';
-import { ui } from '../ui/store.svelte';
+import { START_EVENT, ui } from '../ui/store.svelte';
 import { dragVerdict, hoverInfo, routeCommand, tapCommand, type DragInfo } from './input';
 import { snap45 } from './layout';
 import { INK } from './theme';
 import { vec, WorldView } from './WorldView';
+
+/** Scénario choisi au menu. */
+const scenario = (): Scenario => CAMPAIGN.find(s => s.id === ui.scenario) ?? infini(ui.map);
 
 export class GameScene extends Phaser.Scene {
   endless!: Endless;
@@ -33,17 +37,10 @@ export class GameScene extends Phaser.Scene {
     super('game');
   }
 
-  /** Vrai quand la scène est relancée pour jouer (au démarrage, elle ne sert que de décor au menu). */
-  private play = false;
-
-  init(data: { play?: boolean }): void {
-    this.play = !!data.play;
-  }
-
   create(): void {
-    this.drag = null;
-    this.hover = null;
-    this.endless = createEndless(Date.now() >>> 0, ui.map); // décor du menu, remplacé par startGame()
+    this.endless = createRun(Date.now() >>> 0, scenario()); // décor du menu, remplacé par startGame()
+    this.game.events.on(START_EVENT, this.startGame, this);
+    this.events.once('shutdown', () => this.game.events.off(START_EVENT, this.startGame, this));
     this.view = new WorldView(this);
     this.preview = this.add.graphics().setDepth(1);
     this.price = this.add
@@ -87,12 +84,11 @@ export class GameScene extends Phaser.Scene {
     this.input.on('pointerupoutside', out);
     this.input.on('gameout', out);
     this.input.on('gameout', () => (this.hover = null));
-    if (this.play) this.startGame();
   }
 
   /** Nouvelle partie propre : monde neuf, commandes, accumulateur, tracé et chiffres remis à zéro. */
   startGame(): void {
-    this.endless = createEndless(Date.now() >>> 0, ui.map);
+    this.endless = createRun(Date.now() >>> 0, scenario());
     this.pending = [];
     this.acc = 0;
     this.sync = 0;
@@ -101,7 +97,6 @@ export class GameScene extends Phaser.Scene {
     ui.news = '';
     ui.pick = null;
     ui.paused = false;
-    ui.tool = 'route';
     this.remember();
     this.publish();
     ui.budget = this.endless.world.budget;
@@ -125,7 +120,9 @@ export class GameScene extends Phaser.Scene {
     for (const r of w.activeRes.slice(this.seen.res))
       news.push(`Nouvelle matière : ${RES_NAME[r].toLowerCase()}. Il lui faut son recycleur.`);
     if (w.contamination > this.seen.contamination)
-      news.push(`Les déchets sont plus souvent sales : ${Math.round(w.contamination * 100)} %. Un centre de tri aide.`);
+      news.push(
+        `Les déchets sont plus souvent sales : ${Math.round(w.contamination * 100)} %. Un centre de tri les lave.`,
+      );
     if (w.emitRate > this.seen.emitRate) news.push('Les quartiers produisent maintenant plus de déchets.');
     if (news.length) {
       ui.news = news.join(' ');
@@ -134,6 +131,7 @@ export class GameScene extends Phaser.Scene {
     this.remember();
     ui.money = moneyPerMinute(w);
     ui.contamination = w.contamination;
+    ui.dumped = w.actors.some(a => a.kind === 'decharge');
     ui.materials = w.activeRes.map(res => ({
       res,
       covered: w.actors.some(a => a.kind === 'recycleur' && a.res === res),
@@ -245,7 +243,7 @@ export class GameScene extends Phaser.Scene {
       ui.next = e.nextEvent();
       this.publish();
       if (w.over) {
-        ui.best = saveBest(browserStorage, s, bestKey(w.map));
+        ui.best = saveBest(browserStorage, s, bestKey(ui.scenario === 'infini' ? w.map : ui.scenario));
         ui.screen = 'over';
       }
     }

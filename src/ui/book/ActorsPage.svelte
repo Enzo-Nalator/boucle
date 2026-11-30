@@ -1,17 +1,13 @@
 <script lang="ts">
-  import type { ActorKind } from '../../mission1/sim/types';
+  import type { ActorKind } from '../../sim/types';
   import { buildingSvg, slotsSvg, truckSvg } from '../buildings';
-  import { guide } from '../guide';
-  import type { HelpPage } from '../help';
+  import { ACTOR_INFO, actorNumber, actorStats, type HelpPage } from '../help';
   import { reducedMotion } from './motion';
-  import { ui } from '../store.svelte';
   import Glyph from './Glyph.svelte';
   import Heading from './Heading.svelte';
   import Spread from './Spread.svelte';
 
   let { page, n }: { page: HelpPage; n: number } = $props();
-  const { ACTOR_INFO, actorNumber, actorStats } = guide();
-  const grid = ui.mode === 'mission1';
   const uid = $props.id();
   const still = reducedMotion();
   const kinds = $derived(page.actors ?? []);
@@ -26,12 +22,12 @@
       ? [
           { res: 'plastique' as const },
           { res: 'verre' as const },
-          { res: 'plastique' as const, dirty: true },
+          { res: 'plastique' as const, dirt: 1 as const },
           { res: 'bio' as const },
           { res: 'plastique' as const },
         ]
       : sel === 'recycleur'
-        ? [{ res: 'plastique' as const }, { res: 'plastique' as const }, { res: 'verre' as const, stuck: !grid }]
+        ? [{ res: 'plastique' as const }, { res: 'plastique' as const }, { res: 'verre' as const, stuck: true }]
         : sel === 'fabricant'
           ? [
               { res: 'plastique' as const, kind: 'matiere' as const },
@@ -41,7 +37,10 @@
             ? [{ res: 'verre' as const, reusable: true }]
             : sel === 'garage'
               ? []
-              : [{ res: 'bio' as const }, { res: 'plastique' as const }],
+              : [
+                  { res: 'bio' as const, dirt: 2 as const },
+                  { res: 'plastique' as const, dirt: 2 as const },
+                ],
   );
   const ROUTE: Partial<Record<ActorKind, string>> = {
     recycleur: '#3ba7ff',
@@ -76,8 +75,8 @@
         {/if}
       </svg>
       <p class="hb-cap" style="max-width: 250px">
-        Les cases sous le bâtiment montrent ce qu’il stocke : la couleur donne la matière.
-        {grid ? 'Un point sombre signale un déchet contaminé.' : 'Une case entourée de rouge est un paquet coincé.'}
+        Les cases sous le bâtiment montrent ce qu’il stocke : la couleur donne la matière. Une case entourée de rouge
+        est un paquet coincé.
       </p>
     {/key}
   {/snippet}

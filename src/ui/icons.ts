@@ -1,14 +1,9 @@
-import type { ActorKind } from '../mission1/sim/types';
+import type { ActorKind } from '../sim/types';
 import type { Tool } from './store.svelte';
 
 const STROKE = 'fill="none" stroke-linecap="round" stroke-linejoin="round"';
-const ACTION_SVG: Record<
-  'route' | 'road' | 'upgrade' | 'renovate' | 'priority' | 'delete' | 'demolish' | 'sell',
-  string
-> = {
+const ACTION_SVG: Record<'route' | 'upgrade' | 'renovate' | 'priority' | 'delete' | 'demolish', string> = {
   route: `<path d="M4 18 L12 18 L20 10" ${STROKE} stroke-width="3"/>`,
-  road: `<path d="M4 18 L12 18 L20 10" ${STROKE} stroke-width="3"/>`,
-  sell: `<circle cx="12" cy="12" r="9" ${STROKE} stroke-width="2.5"/><path d="M15 8.6 A4.4 4.4 0 1 0 15 15.4 M7.5 11 H13 M7.5 13.5 H12" ${STROKE} stroke-width="2"/>`,
   upgrade: `<path d="M12 20 V5 M6 11 L12 5 L18 11" ${STROKE} stroke-width="3"/>`,
   renovate: `<path d="M19 12 A7 7 0 1 1 15 5.7 M19 4 V9 H14" ${STROKE} stroke-width="3"/>`,
   priority: '<path d="M12 4 V14 M12 19 V19.5" fill="none" stroke-width="3.5" stroke-linecap="round"/>',

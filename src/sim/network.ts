@@ -70,8 +70,15 @@ export function leave(w: World, from: number, to: number): Pick<Truck, 'road' | 
 function split(w: World, r: Route, d: number): number {
   const j = { id: w.nextId++, ...pointAt(r.points, d) };
   w.junctions.push(j);
-  const first: Route = { id: w.nextId++, a: r.a, b: j.id, points: slice(r.points, 0, d), length: d };
-  const second: Route = { id: w.nextId++, a: j.id, b: r.b, points: slice(r.points, d, r.length), length: r.length - d };
+  const first: Route = { ...r, id: w.nextId++, a: r.a, b: j.id, points: slice(r.points, 0, d), length: d };
+  const second: Route = {
+    ...r,
+    id: w.nextId++,
+    a: j.id,
+    b: r.b,
+    points: slice(r.points, d, r.length),
+    length: r.length - d,
+  };
   for (const t of w.trucks)
     if (t.road === r.id) {
       const after = t.d > d;
@@ -96,7 +103,7 @@ function nodeAt(w: World, p: Pt): number {
 }
 
 /** Ajoute un tracé neuf : il se raccorde à ses bouts et partout où il croise une route. */
-export function addPiece(w: World, points: Pt[]): void {
+export function addPiece(w: World, points: Pt[], locked = false): void {
   const length = routeLength(points);
   const cuts = w.routes
     .flatMap(r => meet(points, r.points).points)
@@ -117,7 +124,8 @@ export function addPiece(w: World, points: Pt[]): void {
       };
     part[0] = at(from.node);
     part[part.length - 1] = at(to.node);
-    w.routes = [...w.routes, { id: w.nextId++, a: from.node, b: to.node, points: part, length: routeLength(part) }];
+    const road: Route = { id: w.nextId++, a: from.node, b: to.node, points: part, length: routeLength(part) };
+    w.routes = [...w.routes, locked ? { ...road, locked } : road];
   }
 }
 
@@ -138,7 +146,8 @@ export function connect(w: World, a: Actor): void {
 
 /** Supprime un tronçon ; les camions qui y roulaient sont perdus. */
 export function removeRoad(w: World, id: number): void {
-  for (const t of w.trucks) if (t.road === id) w.log.push({ t: w.time, ev: 'leak' });
+  for (const t of w.trucks)
+    if (t.road === id) for (let i = 0; i < t.load.length; i++) w.log.push({ t: w.time, ev: 'leak' });
   w.trucks = w.trucks.filter(t => t.road !== id);
   w.routes = w.routes.filter(r => r.id !== id);
 }
@@ -155,6 +164,7 @@ function merge(w: World, j: number, r: Route, s: Route): void {
     b: y,
     points: [...head, ...tail.slice(1)],
     length: r.length + s.length,
+    ...(r.locked ? { locked: true } : {}),
   };
   for (const t of w.trucks) {
     if (t.road !== r.id && t.road !== s.id) continue;
@@ -179,8 +189,10 @@ export function cleanup(w: World): void {
       if (on.length === 2) {
         const other = (r: Route) => (r.a === j.id ? r.b : r.a);
         if (other(on[0]) === other(on[1])) continue; // boucle : on la laisse
+        if (!on[0].locked !== !on[1].locked) continue; // une route protégée ne se fond pas dans une autre
         merge(w, j.id, on[0], on[1]);
       } else {
+        if (on[0]?.locked) continue;
         if (on.length) removeRoad(w, on[0].id);
         w.junctions = w.junctions.filter(q => q !== j);
       }

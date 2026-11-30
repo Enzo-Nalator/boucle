@@ -1,5 +1,7 @@
 import {
   ACTOR_DEFS,
+  DUMP_COST,
+  GARAGE,
   CROSS_COST,
   DEMOLISH_REFUND,
   FABRICATE_REVENUE,
@@ -7,10 +9,9 @@ import {
   REPAIR_REVENUE,
 } from '../sim/defs';
 import type { ActorKind } from '../sim/types';
-import { OUTAGE_FROM } from '../modes/endless';
+import { OUTAGE_FROM } from '../modes/director';
 import { MAX_LEVEL, RENOVATE_COST, UPGRADE_RATIO } from '../sim/world';
 import type { Tool } from './store.svelte';
-import type { ActorKind as AnyKind } from '../mission1/sim/types';
 
 const fr = (n: number): string => String(n).replace('.', ',');
 
@@ -23,13 +24,13 @@ export const ACTOR_INFO: Record<ActorKind, { name: string; role: string; inputs:
   },
   tri: {
     name: 'Centre de tri',
-    role: 'Les quartiers lui envoient leurs déchets en priorité. Il envoie les réutilisables (✚) au réparateur tant que celui-ci a de la place, les autres au recycleur de leur matière, les contaminés à la décharge. Il se trompe parfois (10 % au départ).',
+    role: 'Les quartiers lui envoient leurs déchets en priorité. Il lave les déchets sales, qui repartent propres au réparateur (✚) ou au recycleur de leur matière. Il se trompe parfois (10 % au départ).',
     inputs: 'déchets mélangés',
     outputs: 'déchets triés',
   },
   recycleur: {
     name: 'Recycleur',
-    role: `Ne traite qu’une seule matière, choisie avant de le poser (bande au-dessus de la barre), et refuse les lots trop contaminés (plus de 20 %). Paie ${fr(RECYCLE_REVENUE)} € par paquet recyclé et produit de la matière recyclée.`,
+    role: `Ne traite qu’une seule matière, choisie avant de le poser. Paie ${fr(RECYCLE_REVENUE)} € par paquet propre, moitié pour un sale, et refuse les très sales. Produit de la matière recyclée.`,
     inputs: 'déchets d’une matière',
     outputs: 'matière recyclée',
   },
@@ -41,29 +42,43 @@ export const ACTOR_INFO: Record<ActorKind, { name: string; role: string; inputs:
   },
   reparateur: {
     name: 'Réparateur',
-    role: `Répare les déchets réutilisables (✚) en objets renvoyés aux quartiers (${fr(REPAIR_REVENUE)} € chacun), qui tiennent deux fois plus longtemps. Lent : le surplus part au recycleur.`,
+    role: `Répare les déchets réutilisables (✚) en objets renvoyés aux quartiers (${fr(REPAIR_REVENUE)} € chacun, moitié s’ils sont sales), qui tiennent deux fois plus longtemps. Lent : le surplus part au recycleur.`,
     inputs: 'déchets réutilisables',
     outputs: 'objets réparés',
   },
+  garage: {
+    name: 'Garage',
+    role: `Entretient les camions. Relié à une route, il les fait rouler ${GARAGE.speed * 100} % plus vite et porter ${GARAGE.load} paquet de plus par niveau (seul le meilleur garage compte).`,
+    inputs: 'rien',
+    outputs: 'camions plus rapides et chargés',
+  },
   decharge: {
     name: 'Décharge',
-    role: 'Absorbe tout sans limite, mais coûte 0,5 € par paquet et fait baisser l’indice de circularité. Une solution de secours.',
-    inputs: 'tout',
+    role: `Seule à prendre les déchets très sales. Absorbe sans limite, coûte ${fr(DUMP_COST)} € par paquet et fait baisser l’indice de circularité.`,
+    inputs: 'déchets très sales',
     outputs: 'rien (perte)',
   },
 };
 
-export const ACTOR_ORDER: ActorKind[] = ['quartier', 'tri', 'recycleur', 'fabricant', 'reparateur', 'decharge'];
+export const ACTOR_ORDER: ActorKind[] = [
+  'quartier',
+  'tri',
+  'recycleur',
+  'fabricant',
+  'reparateur',
+  'decharge',
+  'garage',
+];
 
-/** Numéro d'affichage d'un acteur dans le livre : 01 à 06. */
+/** Numéro d'affichage d'un acteur dans le livre : 01 à 07. */
 export const actorNumber = (kind: ActorKind): string => String(ACTOR_ORDER.indexOf(kind) + 1).padStart(2, '0');
 
 /** Chiffres du simulateur, formatés pour la fiche d'un acteur. */
 export function actorStats(kind: ActorKind): { capacity: string; rate: string; cost: string; upkeep: string } {
   const d = ACTOR_DEFS[kind];
   return {
-    capacity: d.capacity >= 1e6 ? 'file illimitée' : `file ${d.capacity}`,
-    rate: `${fr(d.rate)} / s`,
+    capacity: d.capacity >= 1e6 ? 'file illimitée' : d.capacity ? `file ${d.capacity}` : 'pas de stock',
+    rate: d.rate ? `${fr(d.rate)} / s` : `camions +${GARAGE.speed * 100} % / niveau`,
     cost: d.cost === 0 ? 'offert' : `${d.cost} €`,
     upkeep: d.upkeep === 0 ? 'sans entretien' : `${fr(d.upkeep)} € / s`,
   };
@@ -76,16 +91,13 @@ export const ALL_TOOLS: Tool[] = [
   'place:fabricant',
   'place:reparateur',
   'place:decharge',
+  'place:garage',
   'upgrade',
   'renovate',
   'priority',
   'delete',
   'demolish',
 ];
-
-/** Prix affiché sur le bouton d'un outil (undefined : rien d'affiché). */
-export const toolCost = (tool: Tool): number | undefined =>
-  tool.startsWith('place:') ? ACTOR_DEFS[tool.slice('place:'.length) as ActorKind].cost : undefined;
 
 /** Titre et texte de l’infobulle d’un outil de la barre d’actions. */
 export function toolInfo(tool: Tool): { title: string; text: string } {
@@ -136,7 +148,7 @@ export interface HelpPage {
   /** Précision affichée à côté du titre (ex. « 1/2 »). */
   subtitle?: string;
   paragraphs?: string[];
-  actors?: AnyKind[];
+  actors?: ActorKind[];
   tools?: Tool[];
 }
 
@@ -157,8 +169,8 @@ export const HELP_PAGES: HelpPage[] = [
     backdrop: 'PLATEAU',
     paragraphs: [
       'Chaque acteur est un bâtiment : des maisons pour le quartier, une usine violette pour le tri, une usine de la couleur de sa matière pour le recycleur, un toit en dents de scie pour le fabricant, une maison à croix pour le réparateur, un tas pour la décharge.',
-      'Les camions qui roulent sur les routes transportent des paquets. La couleur de leur caisse donne la matière (plastique, verre, métal, bio, papier) ; un point sombre signale un paquet contaminé, une croix blanche un déchet réutilisable.',
-      'Sous chaque acteur, les cases montrent ce qu’il stocke : la couleur est la matière, un carré est un déchet, un rond de la matière recyclée, un triangle un objet. Une case entourée de rouge et un panneau « ! » signalent un paquet que personne n’accepte ; il ne bloque pas les autres, mais il est jeté au bout de 8 secondes (l’indice baisse). Un halo rouge sur un quartier annonce un débordement.',
+      'Les camions transportent les paquets : la couleur de la caisse donne la matière, un point brun un déchet sale, une croix brune un très sale, une croix blanche un déchet réutilisable.',
+      'Sous chaque acteur, les cases montrent son stock : un carré est un déchet, un rond de la matière recyclée, un triangle un objet. Un cadre rouge et un « ! » signalent un paquet que personne de relié ne veut : il attend, et finit par remplir le bâtiment. Un halo rouge annonce le débordement d’un quartier.',
       'Un acteur grisé est en panne pendant quelques secondes : il ne traite plus rien, mais les paquets continuent de s’empiler devant lui.',
     ],
   },
@@ -179,7 +191,7 @@ export const HELP_PAGES: HelpPage[] = [
     backdrop: 'SUIVI',
     paragraphs: [
       `L’argent s’affiche là où il bouge : +${fr(RECYCLE_REVENUE)} € au recycleur, +${fr(FABRICATE_REVENUE)} € au fabricant, +${fr(REPAIR_REVENUE)} € au réparateur ; la décharge et l’entretien coûtent. Touche le budget pour le détail par minute.`,
-      'Un quartier envoie ses déchets au tri s’il y en a un, sinon au réparateur (✚), au recycleur, puis à la décharge. La matière recyclée va au fabricant, les objets aux quartiers.',
+      'Un très sale va droit à la décharge. Les autres vont au tri s’il y en a un, sinon au réparateur (✚) ou au recycleur. La matière recyclée va au fabricant, les objets aux quartiers.',
       'La barre du haut montre les matières en jeu (en rouge : sans recycleur), les formes et la part de déchets sales. Une annonce signale chaque évolution : nouvelle matière, plus de saleté, plus de déchets.',
       `La bulle du haut compte à rebours avant le prochain événement ; les pannes commencent à ${OUTAGE_FROM / 60} minutes. Le bouton ❚❚ ou la touche Échap met en pause, pour lire l’aide ou quitter.`,
     ],
@@ -196,7 +208,7 @@ export const HELP_PAGES: HelpPage[] = [
     title: 'Les acteurs',
     subtitle: '2/2',
     backdrop: 'CIRCUIT',
-    actors: ['fabricant', 'reparateur', 'decharge'],
+    actors: ['fabricant', 'reparateur', 'decharge', 'garage'],
   },
   {
     layout: 'tools',
@@ -214,8 +226,8 @@ export const HELP_PAGES: HelpPage[] = [
     paragraphs: [
       'Construis ton réseau étape par étape : un réseau complet bâti d’un coup épuise le budget de départ en quelques secondes.',
       'Relie vite chaque nouveau quartier : sans route, il déborde en moins d’une minute.',
-      'Un centre de tri protège les recycleurs de la contamination. Garde la décharge pour les paquets que rien d’autre n’accepte.',
-      'Un panneau « ! » veut dire que personne de relié ne veut un paquet : raccorde au réseau son recycleur, ou une décharge pour les contaminés, avant qu’il soit jeté.',
+      'Un déchet sale rapporte moitié moins : un centre de tri le lave. Garde une décharge reliée pour les très sales.',
+      'Un « ! » ne disparaît pas seul : raccorde le bâtiment qui manque, ou vide la file avec « Rénover », sinon tout se bouche.',
     ],
   },
 ];

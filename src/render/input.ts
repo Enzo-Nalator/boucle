@@ -70,7 +70,10 @@ export function hoverInfo(w: World, c: Command): { text: string; ok: boolean } |
     yes = (text: string) => ({ text, ok: true }),
     pay = (price: number, text: string) =>
       w.budget < price ? no(`Pas assez d’argent (${euros(price)})`) : yes(`${text} : −${euros(price)}`);
-  if (c.type === 'removeRoute') return yes('Supprimer ce tronçon : gratuit, rien de remboursé');
+  if (c.type === 'removeRoute') {
+    const why = refusal(w, c);
+    return why ? no(why) : yes('Supprimer ce tronçon : gratuit, rien de remboursé');
+  }
   if (!('id' in c)) return null;
   const a = w.actors.find(x => x.id === c.id);
   if (!a) return null;
@@ -86,8 +89,8 @@ export function hoverInfo(w: World, c: Command): { text: string; ok: boolean } |
       return why ? no(why) : yes(`Démolir : +${euros(buildingValue(a.kind, a.level) * DEMOLISH_REFUND)}`);
     }
     case 'priority':
-      return a.kind === 'quartier'
-        ? no('Pas de priorité pour un quartier')
+      return a.kind === 'quartier' || a.kind === 'garage'
+        ? no('Pas de priorité pour ce bâtiment')
         : yes(`Priorité ${(a.priority + 1) % 3} : gratuit`);
   }
 }

@@ -1,6 +1,5 @@
 <script lang="ts">
-  import type { Res } from '../../sim/types';
-  import type { ActorKind } from '../../mission1/sim/types';
+  import type { ActorKind, Res } from '../../sim/types';
   import { buildingSvg } from '../buildings';
 
   let { kind, res = 'plastique', size = 36 }: { kind: ActorKind; res?: Res; size?: number } = $props();

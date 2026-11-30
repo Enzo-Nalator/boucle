@@ -1,7 +1,7 @@
 import { ACTOR_DEFS, DT } from '../src/sim/defs';
 import { step } from '../src/sim/step';
 import { applyCommand, planRoute } from '../src/sim/world';
-import type { Endless } from '../src/modes/endless';
+import type { Endless } from '../src/modes/director';
 import type { ActorKind, Command, Pt, Res, World } from '../src/sim/types';
 
 export function run(w: World, seconds: number, cmds: Command[] = []): void {

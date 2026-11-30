@@ -32,7 +32,10 @@
       'Un quartier apparaît. Relie-le vite : sans route, il déborde en moins d’une minute.',
     ],
     matiere: ['Nouveau déchet', 'Les quartiers vont produire cette matière : prévois son recycleur.'],
-    contamination: ['Plus de saleté', 'La part de déchets contaminés augmente : un centre de tri les écarte.'],
+    contamination: [
+      'Plus de saleté',
+      'Les déchets sales et très sales deviennent plus fréquents : un centre de tri lave les sales, une décharge prend les autres.',
+    ],
     emission: ['Plus de déchets', 'Les quartiers vont produire davantage : renforce ce qui sature.'],
     panne: ['Panne', 'Un bâtiment au hasard s’arrête 10 secondes.'],
   } as const;
@@ -103,7 +106,10 @@
         </span>
       {/each}
       <span class="chip">■ déchet → ● matière → ▲ objet</span>
-      <span class="chip">• sale : {pct(ui.contamination)}</span>
+      <span class="chip">● sale : {pct(ui.contamination)}</span>
+      <span class="chip" class:missing={!ui.dumped}>
+        ✖ très sale : {pct(ui.contamination / 3)}{ui.dumped ? '' : ' : sans décharge'}
+      </span>
       <span class="chip">✚ réparable</span>
     </div>
   </div>

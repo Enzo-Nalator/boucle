@@ -2,7 +2,7 @@ import { FABRICATE_REVENUE } from '../../src/sim/defs';
 import { describe, it, expect } from 'vitest';
 import { applyCommand, createWorld, planRoute } from '../../src/sim/world';
 import { accepts, processActor } from '../../src/sim/actors';
-import { step } from '../../src/sim/step';
+import { garageLevel, step } from '../../src/sim/step';
 import { run, place, link } from '../helpers';
 import type { Packet, Res, World } from '../../src/sim/types';
 
@@ -11,9 +11,10 @@ const pk = (o: Partial<Packet> = {}, res: Res = 'plastique'): Packet => ({
   id: id++,
   res,
   kind: 'dechet',
-  dirty: false,
+  dirt: 0,
   reusable: false,
   repaired: false,
+  ready: 0, // prêt à partir sans attendre
   ...o,
 });
 const get = (w: World, i: number) => w.actors.find(a => a.id === i)!;
@@ -60,19 +61,16 @@ describe('tri', () => {
     expect(e3).toBeLessThan(errors(1));
     expect(e3).toBeLessThan(70);
   });
-  it('paquet propre + seule route vers une décharge : marqué coincé, puis jeté (fuite) sans rien envoyer', () => {
+  it('paquet propre sans preneur : jamais à la décharge, marqué coincé, attend sans limite', () => {
     const w = quiet();
     const t = place(w, 'tri', 0, 0),
       d = place(w, 'decharge', 100, 0);
     link(w, t, d);
     get(w, t).out.push(pk());
-    run(w, 4);
-    expect(get(w, t).out[0].stuck).toBeGreaterThan(3);
+    run(w, 60);
+    expect(get(w, t).out[0].stuck).toBeGreaterThan(55);
     expect(w.trucks).toHaveLength(0);
-    run(w, 6);
-    expect(get(w, t).out).toHaveLength(0);
-    expect(w.log.filter(l => l.ev === 'leak')).toHaveLength(1);
-    expect(w.trucks).toHaveLength(0);
+    expect(w.log.filter(l => l.ev === 'leak')).toHaveLength(0);
   });
   it('un paquet coincé en tête ne bloque pas les suivants', () => {
     const w = quiet();
@@ -104,26 +102,23 @@ describe('tri', () => {
     }
     expect(w.log.filter(l => l.ev === 'leak')).toHaveLength(0);
   });
-  it('paquet sale + route vers recycleur seul : jamais envoyé, reste en attente', () => {
+  it('le tri lave un déchet sale', () => {
     const w = quiet();
-    const t = place(w, 'tri', 0, 0),
-      r = place(w, 'recycleur', 100, 0, 'plastique');
-    link(w, t, r);
-    get(w, t).queue.push(pk({ dirty: true }));
-    run(w, 6);
-    expect(get(w, t).out).toHaveLength(1);
-    expect(w.trucks).toHaveLength(0);
+    const t = get(w, place(w, 'tri', 0, 0));
+    t.queue.push(pk({ dirt: 1 }));
+    run(w, 3);
+    expect(t.out).toMatchObject([{ dirt: 0 }]);
   });
-  it('paquet sale va à la décharge', () => {
+  it('un très sale file droit à la décharge, sans passer par le tri', () => {
     const w = quiet();
-    const t = place(w, 'tri', 0, 0),
-      r = place(w, 'recycleur', 100, 0, 'plastique'),
+    const q = place(w, 'quartier', 0, 0),
+      t = place(w, 'tri', 100, 0),
       d = place(w, 'decharge', 0, 100);
-    link(w, t, r);
-    link(w, t, d);
-    get(w, t).out.push(pk({ dirty: true }));
+    link(w, q, t);
+    link(w, q, d);
+    get(w, q).queue.push(pk({ dirt: 2 }), pk({ dirt: 1 }));
     step(w, []);
-    expect(trucksTo(w, d)).toHaveLength(1);
+    expect([trucksTo(w, d).length, trucksTo(w, t).length]).toEqual([1, 1]);
   });
 });
 
@@ -143,7 +138,7 @@ describe('fabricant / réparateur', () => {
     expect(accepts(r, pk())).toBe(false);
     r.queue.push(pk({ reusable: true }));
     run(w, 10);
-    expect(r.out).toMatchObject([{ kind: 'objet', repaired: true, dirty: false }]);
+    expect(r.out).toMatchObject([{ kind: 'objet', repaired: true, dirt: 0 }]);
     expect(w.log.filter(l => l.ev === 'repair')).toHaveLength(1);
   });
   it('débit ×2 au niveau 3', () => {
@@ -243,5 +238,48 @@ describe('réseau', () => {
     run(w, 5);
     expect(w.trucks).toHaveLength(1);
     expect(w.trucks[0].d).toBe(w.routes[0].length);
+  });
+});
+
+describe('départs', () => {
+  const pair = () => {
+    const w = quiet();
+    const r = place(w, 'recycleur', 0, 0, 'verre'),
+      f = place(w, 'fabricant', 400, 0);
+    link(w, r, f);
+    return { w, r, f };
+  };
+  const matter = (n: number) => Array.from({ length: n }, () => pk({ kind: 'matiere', ready: undefined }, 'verre'));
+  it('un paquet reste 0,5 s dans le bâtiment avant de partir', () => {
+    const { w, r } = pair();
+    get(w, r).out.push(...matter(1));
+    run(w, 0.4);
+    expect(w.trucks).toHaveLength(0);
+    run(w, 0.2);
+    expect(w.trucks).toHaveLength(1);
+  });
+  it('le bâtiment le plus plein envoie en premier', () => {
+    const { w, r, f } = pair();
+    const r2 = place(w, 'recycleur', 400, 300, 'verre');
+    link(w, r2, f);
+    get(w, f).queue.push(...Array.from({ length: 7 }, () => pk({ kind: 'matiere' }, 'verre')));
+    get(w, f).out.push(...Array.from({ length: 8 }, () => pk({ kind: 'objet' })));
+    get(w, r).out.push(pk({ kind: 'matiere' }, 'verre'));
+    get(w, r2).out.push(pk({ kind: 'matiere' }, 'verre'), pk({ kind: 'matiere' }, 'verre'));
+    step(w, []);
+    expect(w.trucks.map(t => t.from)).toEqual([r2]); // une seule place : au plus chargé
+  });
+  it('garage relié : camions plus chargés et plus rapides', () => {
+    const { w, r } = pair();
+    const g = place(w, 'garage', 200, 200);
+    expect(garageLevel(w)).toBe(0); // pas encore relié
+    link(w, r, g);
+    expect(garageLevel(w)).toBe(1);
+    get(w, r).out.push(...matter(5));
+    run(w, 0.6);
+    expect(w.trucks.map(t => t.load.length)).toEqual([2, 2, 1]);
+    const d = w.trucks[0].d;
+    run(w, 0.05);
+    expect(Math.abs(w.trucks[0].d - d)).toBeCloseTo(120 * 1.25 * 0.05);
   });
 });

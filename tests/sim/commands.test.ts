@@ -7,7 +7,7 @@ const pk = (id: number): Packet => ({
   id,
   res: 'verre',
   kind: 'dechet',
-  dirty: false,
+  dirt: 0,
   reusable: false,
   repaired: false,
 });
@@ -71,7 +71,7 @@ describe('commandes', () => {
     const w = two();
     applyCommand(w, road);
     const id = w.routes[0].id;
-    w.trucks = [1, 2, 3].map(i => ({ packet: pk(i), from: 1, to: 2, road: id, d: 0, dir: 1 }));
+    w.trucks = [1, 2, 3].map(i => ({ load: [pk(i)], from: 1, to: 2, road: id, d: 0, dir: 1 }));
     expect(applyCommand(w, { type: 'removeRoute', id })).toBe(true);
     expect(w.log.filter(l => l.ev === 'leak').length).toBe(3);
     expect(w.routes.length).toBe(0);

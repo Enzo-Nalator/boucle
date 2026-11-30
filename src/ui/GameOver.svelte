@@ -7,7 +7,11 @@
 
 {#if ui.screen === 'over'}
   <div class="panel" role="dialog" aria-modal="true" aria-labelledby="over-title">
-    <h2 id="over-title">{ui.over === 'debordement' ? 'Un quartier a débordé' : 'Budget épuisé'}</h2>
+    <h2 id="over-title">
+      {{ debordement: 'Un quartier a débordé', faillite: 'Budget épuisé', victoire: 'Mission réussie' }[
+        ui.over ?? 'faillite'
+      ]}
+    </h2>
     <p>Temps tenu : <b>{mmss(ui.time)}</b></p>
     <p>Indice de circularité : <b>{pct(ui.index)}</b></p>
     {#if ui.best}<p>Meilleur : <b>{mmss(ui.best.time)}</b> · {pct(ui.best.index)}</p>{/if}

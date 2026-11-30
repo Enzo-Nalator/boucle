@@ -1,16 +1,16 @@
 import { RECYCLE_REVENUE } from '../../src/sim/defs';
 import { describe, it, expect } from 'vitest';
 import { createWorld } from '../../src/sim/world';
-import { processActor } from '../../src/sim/actors';
+import { accepts, processActor } from '../../src/sim/actors';
 import { run, place, link } from '../helpers';
 import type { Packet, Res } from '../../src/sim/types';
 
 let id = 1000;
-const pk = (dirty = false, res: Res = 'plastique'): Packet => ({
+const pk = (dirt: 0 | 1 | 2 = 0, res: Res = 'plastique'): Packet => ({
   id: id++,
   res,
   kind: 'dechet',
-  dirty,
+  dirt,
   reusable: false,
   repaired: false,
 });
@@ -24,19 +24,27 @@ describe('actors', () => {
     a.queue.push(...[0, 1, 2, 3, 4].map(() => pk()));
     run(w, 10);
     expect(w.budget - b0).toBeCloseTo(5 * RECYCLE_REVENUE - 0.3 * 10, 1); // gain moins entretien
-    expect(a.out.filter(p => p.kind === 'matiere' && !p.dirty && p.res === 'plastique')).toHaveLength(5);
+    expect(a.out.filter(p => p.kind === 'matiere' && !p.dirt && p.res === 'plastique')).toHaveLength(5);
   });
 
-  it('recycleur : 3 sales sur 5 ⇒ tout refusé', () => {
+  it('recycleur : un déchet sale est recyclé mais rapporte moitié moins', () => {
     const w = createWorld(1);
     const r = place(w, 'recycleur', 0, 0, 'plastique');
     const a = w.actors.find(x => x.id === r)!;
     const b0 = w.budget;
-    a.queue.push(pk(true), pk(true), pk(true), pk(), pk());
+    a.queue.push(pk(1), pk(1));
     run(w, 10);
-    expect(w.budget - b0).toBeCloseTo(-0.3 * 10, 1); // seulement l’entretien
-    expect(a.out).toHaveLength(0);
-    expect(w.log.filter(l => l.ev === 'leak').length).toBeGreaterThanOrEqual(3);
+    expect(w.budget - b0).toBeCloseTo(RECYCLE_REVENUE - 0.3 * 10, 1); // 2 × moitié, moins l’entretien
+    expect(a.out.filter(p => p.kind === 'matiere' && p.dirt === 0)).toHaveLength(2);
+  });
+
+  it('les très sales ne sont acceptés que par la décharge', () => {
+    const w = createWorld(1);
+    place(w, 'recycleur', 0, 0, 'plastique');
+    place(w, 'tri', 200, 0);
+    place(w, 'decharge', 400, 0);
+    expect(w.actors.map(a => accepts(a, pk(2)))).toEqual([false, false, true]);
+    expect(accepts(w.actors[2], pk(0))).toBe(false);
   });
 
   it('décharge : 4 paquets ⇒ −2 €', () => {
@@ -44,7 +52,7 @@ describe('actors', () => {
     const d = place(w, 'decharge', 0, 0);
     const a = w.actors.find(x => x.id === d)!;
     const b0 = w.budget;
-    a.queue.push(pk(), pk(), pk(), pk());
+    a.queue.push(pk(2), pk(2), pk(2), pk(2));
     for (let i = 0; i < 20; i++) processActor(w, a);
     expect(w.budget - b0).toBe(-2);
     expect(a.queue).toHaveLength(0);
@@ -58,7 +66,7 @@ describe('actors', () => {
     const rid = link(w, f, q);
     const qa = w.actors.find(x => x.id === q)!;
     w.trucks.push({
-      packet: { id: id++, res: 'verre', kind: 'objet', dirty: false, reusable: false, repaired },
+      load: [{ id: id++, res: 'verre', kind: 'objet', dirt: 0, reusable: false, repaired }],
       from: f,
       to: q,
       road: rid,
@@ -74,7 +82,7 @@ describe('actors', () => {
     expect(qa.queue).toHaveLength(0);
     run(w, 3);
     expect(qa.queue).toHaveLength(1);
-    expect(qa.queue[0]).toMatchObject({ kind: 'dechet', res: 'verre', reusable: true, dirty: false });
+    expect(qa.queue[0]).toMatchObject({ kind: 'dechet', res: 'verre', reusable: true, dirt: 0 });
   });
 
   it('quartier : objet réparé ⇒ retour à t ≥ 120 s', () => {

@@ -1,4 +1,4 @@
-import { ACTOR_DEFS, DEMOLISH_REFUND, MIN_ACTOR_DISTANCE } from './defs';
+import { ACTOR_DEFS, DEMOLISH_REFUND, MIN_ACTOR_DISTANCE, PRICES } from './defs';
 import { routeLength } from './geo';
 import { inWater, MAPS, type MapId } from './maps';
 import { investedValue, UPGRADE_RATIO } from './value';
@@ -26,6 +26,7 @@ export function createWorld(seed: number, map: MapId = 'plaine'): World {
     log: [],
     over: null,
     cash: [],
+    prices: { ...PRICES },
   };
 }
 
@@ -42,8 +43,13 @@ export function refusal(w: World, c: Command): string | null {
     if (plan.error) return plan.error;
     if (w.budget < plan.cost) return `Pas assez d’argent (${Math.ceil(plan.cost)} €)`;
   }
-  if (c.type === 'demolish' && w.actors.find(a => a.id === c.id)?.kind === 'quartier')
-    return 'On ne démolit pas un quartier';
+  if (c.type === 'demolish') {
+    const a = w.actors.find(x => x.id === c.id);
+    if (a?.kind === 'quartier') return 'On ne démolit pas un quartier';
+    if (a?.locked) return 'Ce bâtiment ne peut pas être démoli';
+  }
+  if (c.type === 'removeRoute' && w.routes.find(r => r.id === c.id)?.locked)
+    return 'Cette route ne peut pas être supprimée';
   return null;
 }
 
@@ -81,7 +87,6 @@ export function applyCommand(w: World, c: Command): boolean {
         credit: 0,
         offlineUntil: 0,
         overflowT: 0,
-        window: [],
         returns: [],
         priority: 0,
       });
@@ -97,7 +102,7 @@ export function applyCommand(w: World, c: Command): boolean {
       return true;
     }
     case 'removeRoute': {
-      if (!w.routes.some(r => r.id === c.id)) return false;
+      if (!w.routes.some(r => r.id === c.id) || refusal(w, c)) return false;
       removeRoad(w, c.id);
       cleanup(w);
       return true;
@@ -120,7 +125,7 @@ export function applyCommand(w: World, c: Command): boolean {
     case 'demolish': {
       const a = w.actors.find(x => x.id === c.id);
       if (!a || refusal(w, c)) return false;
-      leak(w, a.queue.length + a.out.length + w.trucks.filter(t => t.to === a.id).length);
+      leak(w, a.queue.length + a.out.length + w.trucks.reduce((n, t) => n + (t.to === a.id ? t.load.length : 0), 0));
       w.trucks = w.trucks.filter(t => t.to !== a.id);
       w.budget += buildingValue(a.kind, a.level) * DEMOLISH_REFUND;
       w.actors.splice(w.actors.indexOf(a), 1);
