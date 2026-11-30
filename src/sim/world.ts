@@ -49,12 +49,16 @@ export function refusal(w: World, c: Command): string | null {
 /** Une amélioration coûte cette part de la valeur du bâtiment. */
 export const UPGRADE_RATIO = 0.75;
 
-/** Prix de l'amélioration d'un bâtiment depuis `level` : sa valeur (achat + améliorations déjà payées) × la part. */
-export function upgradeCost(kind: ActorKind, level: number): number {
+/** Argent investi dans un bâtiment de niveau `level` : achat + améliorations payées. */
+export function buildingValue(kind: ActorKind, level: number): number {
   let value = ACTOR_DEFS[kind].cost;
   for (let l = 1; l < level; l++) value += Math.round(value * UPGRADE_RATIO);
-  return Math.round(value * UPGRADE_RATIO);
+  return value;
 }
+
+/** Prix de l'amélioration d'un bâtiment depuis `level`. */
+export const upgradeCost = (kind: ActorKind, level: number): number =>
+  Math.round(buildingValue(kind, level) * UPGRADE_RATIO);
 
 export const RENOVATE_COST = 50,
   MAX_LEVEL = 3;
@@ -122,7 +126,7 @@ export function applyCommand(w: World, c: Command): boolean {
       if (!a || refusal(w, c)) return false;
       leak(w, a.queue.length + a.out.length + w.trucks.filter(t => t.to === a.id).length);
       w.trucks = w.trucks.filter(t => t.to !== a.id);
-      w.budget += ACTOR_DEFS[a.kind].cost * DEMOLISH_REFUND;
+      w.budget += buildingValue(a.kind, a.level) * DEMOLISH_REFUND;
       w.actors.splice(w.actors.indexOf(a), 1);
       // les routes qui passaient par lui restent ; ses impasses disparaissent
       w.junctions.push({ id: a.id, x: a.x, y: a.y });

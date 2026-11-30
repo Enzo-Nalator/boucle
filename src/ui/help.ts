@@ -113,7 +113,7 @@ export function toolInfo(tool: Tool): { title: string; text: string } {
     case 'demolish':
       return {
         title: 'Démolir un bâtiment',
-        text: `Touche un bâtiment pour le raser ; les routes qui passaient par lui restent. Tu récupères ${DEMOLISH_REFUND * 100} % de son prix ; les paquets stockés sont perdus. Les quartiers ne se démolissent pas.`,
+        text: `Touche un bâtiment pour le raser ; les routes qui passaient par lui restent. Tu récupères ${DEMOLISH_REFUND * 100} % de sa valeur (achat et améliorations) ; les paquets stockés sont perdus. Les quartiers ne se démolissent pas.`,
       };
     default:
       return {

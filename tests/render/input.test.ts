@@ -85,6 +85,7 @@ describe('hoverInfo', () => {
     expect(hoverInfo(w, { type: 'upgrade', id: t.id })).toEqual({ text: 'Niveau 2 : −30 €', ok: true }); // tri : 75 % de 40
     t.level = 2;
     expect(hoverInfo(w, { type: 'upgrade', id: t.id })!.text).toBe('Niveau 3 : −53 €'); // 75 % de 40 + 30
+    expect(hoverInfo(w, { type: 'demolish', id: t.id })!.text).toBe('Démolir : +35 €'); // moitié de 40 + 30
     t.level = 1;
     expect(hoverInfo(w, { type: 'demolish', id: t.id })).toEqual({ text: 'Démolir : +20 €', ok: true });
     expect(hoverInfo(w, { type: 'demolish', id: q.id })!.ok).toBe(false);

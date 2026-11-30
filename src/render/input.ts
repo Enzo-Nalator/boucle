@@ -1,8 +1,8 @@
 import type { Actor, Command, Pt, Res, Route, World } from '../sim/types';
 import type { Tool } from '../ui/store.svelte';
 import { resolve } from '../sim/network';
-import { ACTOR_DEFS, DEMOLISH_REFUND } from '../sim/defs';
-import { MAX_LEVEL, refusal, RENOVATE_COST, upgradeCost } from '../sim/world';
+import { DEMOLISH_REFUND } from '../sim/defs';
+import { buildingValue, MAX_LEVEL, refusal, RENOVATE_COST, upgradeCost } from '../sim/world';
 import { distToPolyline } from './layout';
 
 export const GRAB = 28,
@@ -83,7 +83,7 @@ export function hoverInfo(w: World, c: Command): { text: string; ok: boolean } |
       return pay(RENOVATE_COST, 'Vider les files');
     case 'demolish': {
       const why = refusal(w, c);
-      return why ? no(why) : yes(`Démolir : +${euros(ACTOR_DEFS[a.kind].cost * DEMOLISH_REFUND)}`);
+      return why ? no(why) : yes(`Démolir : +${euros(buildingValue(a.kind, a.level) * DEMOLISH_REFUND)}`);
     }
     case 'priority':
       return a.kind === 'quartier'
