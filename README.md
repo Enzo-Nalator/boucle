@@ -9,8 +9,9 @@ certains indestructibles), arrivée des quartiers, prix éventuels et condition 
 
 - **Réseau infini** : trois cartes (plaine, rivière, lacs), rien au départ, jusqu'au débordement ou à la faillite.
 - **Campagne, mission 1** : une boucle et une base incomplète. Condition de réussite à définir. Elle sert d'essai à la
-  **grille fine** (option `grid` d'un scénario, `src/sim/cells.ts`) : tout s'aimante sur des mini-cases invisibles de
-  20 px, un bâtiment en couvre 3 × 3, une route une de large, en ligne droite ou en L.
+  **grille fine** (option `grid` d'un scénario, `src/sim/cells.ts`) : tout s'aimante sur des points invisibles
+  espacés de 10 px ; un bâtiment occupe un carré de 60 px, jamais sur une route (on le relie en traçant la sienne) ;
+  les routes vont droit ou à 45°, comme dans Mini Metro.
 
 ## Commandes
 

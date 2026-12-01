@@ -1,7 +1,7 @@
 /** Réseau routier : tronçons à double sens entre bâtiments et embranchements. */
 import { BRIDGE_COST_PER_PX, CROSS_COST, MAX_DETOUR, REUSE_WEIGHT, ROUTE_COST_PER_PX } from './defs';
-import { meet, pointAt, project, routeLength, slice, snap45, snapL } from './geo';
-import { crossesBuilding, snapPt } from './cells';
+import { meet, pointAt, project, routeLength, slice, snap45 } from './geo';
+import { crossesBuilding, gridProject, snapPt } from './cells';
 import { inWater } from './maps';
 import type { Actor, Pt, Route, Truck, World } from './types';
 
@@ -130,13 +130,16 @@ export function addPiece(w: World, points: Pt[], locked = false): void {
   }
 }
 
-/** Un bâtiment posé sur une route (ou sur un embranchement) y est raccordé, et se cale dessus. */
+/**
+ * Un bâtiment posé sur une route (ou sur un embranchement) y est raccordé, et se cale dessus. Grille fine : jamais
+ * posé sur une route, il se relie en traçant la sienne.
+ */
 export function connect(w: World, a: Actor): void {
-  const grab = w.grid ? 1 : GRAB_ACTOR; // grille fine : seulement centré sur la route, pour rester aimanté
-  let node = w.junctions.find(j => dist(j, a) < grab)?.id;
+  if (w.grid) return;
+  let node = w.junctions.find(j => dist(j, a) < GRAB_ACTOR)?.id;
   if (node === undefined) {
     const hit = w.routes.map(r => ({ r, q: project(a, r.points) })).sort((m, n) => m.q.dist - n.q.dist)[0];
-    if (!hit || hit.q.dist >= grab) return;
+    if (!hit || hit.q.dist >= GRAB_ACTOR) return;
     node = split(w, hit.r, hit.q.d);
   }
   const j = w.junctions.find(x => x.id === node)!;
@@ -213,7 +216,7 @@ export function resolve(w: World, at: Pt): Pt | null {
     list.filter(n => dist(n, p) <= max).sort((m, n) => dist(m, p) - dist(n, p))[0];
   const n = closest(w.actors, GRAB_ACTOR) ?? closest(w.junctions, GRAB_ROAD);
   if (n) return { x: n.x, y: n.y };
-  const q = w.routes.map(r => project(p, r.points)).sort((m, n) => m.dist - n.dist)[0];
+  const q = w.routes.map(r => gridProject(w, p, r.points)).sort((m, n) => m.dist - n.dist)[0];
   return q && q.dist <= GRAB_ROAD ? { x: q.x, y: q.y } : null;
 }
 
@@ -282,8 +285,7 @@ function quote(w: World, points: Pt[]): Piece | null {
 /** Le moins cher des deux coudes possibles entre a et b (rien à bâtir s'ils sont confondus). */
 function link(w: World, a: Pt, b: Pt): Piece[] | null {
   if (dist(a, b) < SNAP) return [];
-  const bend = w.grid ? snapL : snap45; // grille fine : routes droites ou en L, une case de large
-  const both = [bend(a, b), bend(b, a).reverse()]
+  const both = [snap45(a, b), snap45(b, a).reverse()]
     .map(points => quote(w, points))
     .filter(p => p !== null)
     .sort((m, n) => m.cost - n.cost);
@@ -311,14 +313,14 @@ export function planRoute(w: World, from: Pt, to: Pt): Plan {
     b = resolve(w, to);
   if (!a || !b) return none('Une route part d’un bâtiment ou d’une route, et y arrive');
   if (dist(a, b) < SNAP) return none('Trop court');
-  const direct = routeLength((w.grid ? snapL : snap45)(a, b));
+  const direct = routeLength(snap45(a, b));
 
   // accroches possibles de chaque côté : le point lui-même s'il est déjà sur une route, sinon le plus près de chacune
   const hooks = (p: Pt) => {
     const own = spotsOf(w, p);
     if (own.length) return own.slice(0, 1).map(spot => ({ spot, pieces: [] as Piece[] }));
     return w.routes.flatMap(road => {
-      let { x, y, d } = project(p, road.points);
+      let { x, y, d } = gridProject(w, p, road.points); // grille fine : on se branche sur un point de grille
       if (d < SNAP) ({ x, y, d } = { ...road.points[0], d: 0 });
       if (road.length - d < SNAP) ({ x, y, d } = { ...road.points[road.points.length - 1], d: road.length });
       const pieces = link(w, p, { x, y });
@@ -344,7 +346,7 @@ export function planRoute(w: World, from: Pt, to: Pt): Plan {
   const best = options.sort((m, n) => m.score - n.score)[0];
   if (!best)
     return none(
-      [snapL(a, b), snapL(b, a)].every(p => crossesBuilding(w, p))
+      [snap45(a, b), snap45(b, a)].every(p => crossesBuilding(w, p))
         ? 'Un bâtiment est en travers'
         : 'Deux routes ne peuvent pas se superposer',
     );
