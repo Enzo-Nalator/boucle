@@ -61,6 +61,7 @@ const CYCLE = ['quartier', 'matiere', 'contamination', 'emission'] as const;
 /** Monde de départ d'un scénario : ses bâtiments et ses routes sont offerts. */
 function build(seed: number, scenario: Scenario): World {
   const w = createWorld(seed, scenario.map);
+  w.grid = scenario.grid ?? null;
   w.budget = Infinity;
   for (const { locked, ...a } of scenario.actors) {
     if (!applyCommand(w, { type: 'place', ...a })) throw new Error(`scénario ${scenario.id} : ${a.kind} refusé`);

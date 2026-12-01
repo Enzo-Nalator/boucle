@@ -1,6 +1,7 @@
 /** Réseau routier : tronçons à double sens entre bâtiments et embranchements. */
 import { BRIDGE_COST_PER_PX, CROSS_COST, MAX_DETOUR, REUSE_WEIGHT, ROUTE_COST_PER_PX } from './defs';
 import { meet, pointAt, project, routeLength, slice, snap45 } from './geo';
+import { crossesBuilding, gridProject, snapPt } from './cells';
 import { inWater } from './maps';
 import type { Actor, Pt, Route, Truck, World } from './types';
 
@@ -129,8 +130,12 @@ export function addPiece(w: World, points: Pt[], locked = false): void {
   }
 }
 
-/** Un bâtiment posé sur une route (ou sur un embranchement) y est raccordé, et se cale dessus. */
+/**
+ * Un bâtiment posé sur une route (ou sur un embranchement) y est raccordé, et se cale dessus. Grille fine : jamais
+ * posé sur une route, il se relie en traçant la sienne.
+ */
 export function connect(w: World, a: Actor): void {
+  if (w.grid) return;
   let node = w.junctions.find(j => dist(j, a) < GRAB_ACTOR)?.id;
   if (node === undefined) {
     const hit = w.routes.map(r => ({ r, q: project(a, r.points) })).sort((m, n) => m.q.dist - n.q.dist)[0];
@@ -205,12 +210,13 @@ export function cleanup(w: World): void {
 // --- devis et choix du tracé ---------------------------------------------------------------------------------------
 
 /** Point d'accroche sous le doigt : un bâtiment, un embranchement ou un point d'une route. */
-export function resolve(w: World, p: Pt): Pt | null {
+export function resolve(w: World, at: Pt): Pt | null {
+  const p = snapPt(w, at); // grille fine : on vise le point de grille le plus proche
   const closest = (list: Pt[], max: number) =>
     list.filter(n => dist(n, p) <= max).sort((m, n) => dist(m, p) - dist(n, p))[0];
   const n = closest(w.actors, GRAB_ACTOR) ?? closest(w.junctions, GRAB_ROAD);
   if (n) return { x: n.x, y: n.y };
-  const q = w.routes.map(r => project(p, r.points)).sort((m, n) => m.dist - n.dist)[0];
+  const q = w.routes.map(r => gridProject(w, p, r.points)).sort((m, n) => m.dist - n.dist)[0];
   return q && q.dist <= GRAB_ROAD ? { x: q.x, y: q.y } : null;
 }
 
@@ -261,6 +267,7 @@ type Piece = { points: Pt[]; cost: number; water: number; crossings: Pt[] };
 
 /** Devis d'un tracé neuf ; null s'il se superpose à une route existante. */
 function quote(w: World, points: Pt[]): Piece | null {
+  if (crossesBuilding(w, points)) return null;
   const length = routeLength(points),
     crossings: Pt[] = [];
   for (const r of w.routes) {
@@ -313,7 +320,7 @@ export function planRoute(w: World, from: Pt, to: Pt): Plan {
     const own = spotsOf(w, p);
     if (own.length) return own.slice(0, 1).map(spot => ({ spot, pieces: [] as Piece[] }));
     return w.routes.flatMap(road => {
-      let { x, y, d } = project(p, road.points);
+      let { x, y, d } = gridProject(w, p, road.points); // grille fine : on se branche sur un point de grille
       if (d < SNAP) ({ x, y, d } = { ...road.points[0], d: 0 });
       if (road.length - d < SNAP) ({ x, y, d } = { ...road.points[road.points.length - 1], d: road.length });
       const pieces = link(w, p, { x, y });
@@ -337,7 +344,12 @@ export function planRoute(w: World, from: Pt, to: Pt): Plan {
       options.push({ pieces, reused: trip.path, score: pieces.length ? score : -1 });
     }
   const best = options.sort((m, n) => m.score - n.score)[0];
-  if (!best) return none('Deux routes ne peuvent pas se superposer');
+  if (!best)
+    return none(
+      [snap45(a, b), snap45(b, a)].every(p => crossesBuilding(w, p))
+        ? 'Un bâtiment est en travers'
+        : 'Deux routes ne peuvent pas se superposer',
+    );
   if (!best.pieces.length) return { ...none('Déjà reliés par la route'), reused: best.reused };
   return {
     pieces: best.pieces.map(p => p.points),

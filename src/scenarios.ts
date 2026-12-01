@@ -15,6 +15,8 @@ export type Scenario = {
   roads: { points: Pt[]; locked?: boolean }[];
   /** Arrivée des quartiers : au hasard (le premier dès le départ), ou aux emplacements donnés, dans l'ordre. */
   quartiers: 'random' | Pt[];
+  /** Grille fine : écart (px) entre deux points d'aimantation ; routes droites ou à 45° ; absente : placement libre. */
+  grid?: number;
   /** Condition de réussite ; null : on joue jusqu'à la défaite. */
   goal: null | ((w: World) => boolean);
 };
@@ -43,6 +45,7 @@ export const MISSION_1: Scenario = {
   hint: 'Une route en boucle et une base incomplète : à toi de la compléter et de l’agrandir.',
   map: 'plaine',
   budget: 400,
+  grid: 10, // essai de la grille fine : les positions ci-dessous tombent sur ses points
   actors: [
     { kind: 'quartier', ...at(1, 3) },
     { kind: 'tri', ...at(4, 0) },
