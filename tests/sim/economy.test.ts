@@ -1,6 +1,6 @@
 import type { Packet } from '../../src/sim/types';
 import { describe, expect, it } from 'vitest';
-import { FABRICATE_REVENUE, RECYCLE_REVENUE, START_BUDGET } from '../../src/sim/defs';
+import { ACTOR_DEFS, FABRICATE_REVENUE, RECYCLE_REVENUE, START_BUDGET } from '../../src/sim/defs';
 import { moneyPerMinute } from '../../src/sim/metrics';
 import { createWorld } from '../../src/sim/world';
 import { place, run } from '../helpers';
@@ -46,7 +46,8 @@ describe('d’où vient l’argent', () => {
     run(w, 60);
     const m = moneyPerMinute(w);
     expect(m.recycle).toBeCloseTo(RECYCLE_REVENUE);
-    expect(m.upkeep).toBeCloseTo(-18);
-    expect(m.net).toBeCloseTo(RECYCLE_REVENUE - 18);
+    const upkeep = ACTOR_DEFS.recycleur.upkeep * 60;
+    expect(m.upkeep).toBeCloseTo(-upkeep);
+    expect(m.net).toBeCloseTo(RECYCLE_REVENUE - upkeep);
   });
 });

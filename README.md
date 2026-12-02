@@ -29,6 +29,18 @@ certains indestructibles), arrivée des quartiers, prix éventuels et condition 
   quartier arrive, dépasser 100 €/min ; à 0:30, l'alerte sur la faillite. Étape 3 : des pannes chaque minute, de plus
   en plus graves (1 bâtiment 30 s, puis 3 pendant 40 s, puis 5 pendant 50 s), tenir 3 minutes ; l'atelier de
   maintenance et l'amélioration (qui apparaît alors, avec un objectif bonus à 0:40) écourtent les pannes.
+- **Campagne, mission 4 (la ville)** : l'urbanisme, sur la carte des lacs. Étape 1 : éloigner la décharge et le tri
+  qui gênent les deux quartiers (vendre, reconstruire hors de leur zone) ; étape 2 : un réparateur près d'un quartier,
+  8 objets réparés ; étape 3 : la ville grandit, deux quartiers s'installent contre les recycleurs (0:00 et 1:00),
+  30 % de déchets en plus à 2:00, tenir 3 minutes ; bonus : finir sans aucun quartier gêné. Simulé : relier sans
+  rien déplacer, ou seulement améliorer, déborde ; déplacer ce qui gêne et améliorer tient.
+- **Urbanisme** (mission 4 seulement pour l'instant ; le Réseau infini n'est pas encore équilibré avec) : dans un
+  rayon de 220 px, un tri, un recycleur, un fabricant (moitié) ou une décharge (double) gênent un quartier, d'autant
+  plus qu'ils sont près : par point de gêne, +50 % de déchets, et deux fois plus de chances qu'ils soient sales ou très
+  sales. Un réparateur proche, au contraire, rend ses déchets plus souvent réparables. Anneau orange autour d'un
+  quartier gêné, badge ✚ vert s'il a un réparateur voisin, zones rouges ou vertes pendant la pose. Bâtiment de soutien :
+  le bureau d'urbanisme (relié à une route) réduit la gêne de 25 % et renforce les réparateurs voisins de 25 % par
+  niveau. File d'attente des bâtiments : des cases en arc autour de la pastille, de la couleur de la matière.
 - **Familles de bâtiments** : ville (quartier), traitement (tri, recycleur, fabricant, réparateur), élimination
   (décharge), soutien (garage, ambassade du tri, ressourcerie, atelier de maintenance : ne traitent rien, aident le
   réseau à tenir, à condition d'être reliés à une route).

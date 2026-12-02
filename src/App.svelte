@@ -9,7 +9,6 @@
   import Pause from './ui/Pause.svelte';
   import { START_EVENT, ui } from './ui/store.svelte';
   import Toggles from './ui/Toggles.svelte';
-  import ToolCard from './ui/ToolCard.svelte';
   import Toolbar from './ui/Toolbar.svelte';
   import Tooltip from './ui/Tooltip.svelte';
 
@@ -28,7 +27,6 @@
     <Hud />
     <Toggles />
     <Toolbar />
-    <ToolCard />
     <Tooltip />
   </div>
   <Note />

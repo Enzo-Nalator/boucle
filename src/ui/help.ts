@@ -2,6 +2,7 @@ import {
   ACTOR_DEFS,
   AMBASSADE,
   ATELIER,
+  BUREAU,
   CATEGORY,
   type Category,
   OUTAGE,
@@ -22,10 +23,13 @@ import { ACTOR_LABEL } from '../render/theme';
 
 const fr = (n: number): string => String(n).replace('.', ',');
 
-/** `money` : ce que le bâtiment rapporte ou coûte à l'usage, omis quand la mission cache l'argent. */
+/**
+ * `money` : ce que le bâtiment rapporte ou coûte à l'usage, omis quand la mission cache l'argent ; `urba` : son effet
+ * sur les quartiers proches, quand l'urbanisme est actif.
+ */
 export const ACTOR_INFO: Record<
   ActorKind,
-  { name: string; role: string; money?: string; inputs: string; outputs: string }
+  { name: string; role: string; money?: string; urba?: string; inputs: string; outputs: string }
 > = {
   quartier: {
     name: 'Quartier',
@@ -36,6 +40,7 @@ export const ACTOR_INFO: Record<
   tri: {
     name: 'Centre de tri',
     role: 'Les quartiers lui envoient leurs déchets en priorité. Il lave les déchets sales, qui repartent propres au réparateur (✚) ou au recycleur de leur matière. Il se trompe parfois (10 % au départ).',
+    urba: 'Urbanisme : gêne les quartiers proches (zone rouge pendant la pose) : ils jettent plus, et plus sale.',
     inputs: 'déchets mélangés',
     outputs: 'déchets triés',
   },
@@ -43,6 +48,7 @@ export const ACTOR_INFO: Record<
     name: 'Recycleur',
     role: 'Ne traite qu’une seule matière, choisie avant de le poser, et refuse les très sales. Produit de la matière recyclée.',
     money: `Paie ${fr(RECYCLE_REVENUE)} € par paquet propre, moitié pour un sale.`,
+    urba: 'Urbanisme : gêne les quartiers proches (zone rouge pendant la pose) : ils jettent plus, et plus sale.',
     inputs: 'déchets d’une matière',
     outputs: 'matière recyclée',
   },
@@ -50,6 +56,7 @@ export const ACTOR_INFO: Record<
     name: 'Fabricant',
     role: 'Transforme la matière recyclée en objets neufs renvoyés vers les quartiers : c’est lui qui referme la boucle.',
     money: `${fr(FABRICATE_REVENUE)} € par objet.`,
+    urba: 'Urbanisme : gêne un peu les quartiers proches (zone rouge pendant la pose).',
     inputs: 'matière recyclée',
     outputs: 'objets neufs',
   },
@@ -57,6 +64,7 @@ export const ACTOR_INFO: Record<
     name: 'Réparateur',
     role: 'Répare les déchets réutilisables (✚) en objets renvoyés aux quartiers, qui tiennent deux fois plus longtemps. Lent : le surplus part au recycleur.',
     money: `${fr(REPAIR_REVENUE)} € par objet, moitié s’il était sale.`,
+    urba: 'Urbanisme : bon voisin. Près d’un quartier (zone verte pendant la pose), ses habitants jettent plus de déchets réparables.',
     inputs: 'déchets réutilisables',
     outputs: 'objets réparés',
   },
@@ -84,10 +92,17 @@ export const ACTOR_INFO: Record<
     inputs: 'rien',
     outputs: 'pannes plus courtes',
   },
+  bureau: {
+    name: 'Bureau d’urbanisme',
+    role: `Planifie la ville : par niveau, la gêne des quartiers baisse de ${BUREAU.cut * 100} % et l’effet des réparateurs voisins grandit de ${BUREAU.boost * 100} % (seul le meilleur bureau compte). Ne traite rien, mais doit être relié à une route.`,
+    inputs: 'rien',
+    outputs: 'quartiers moins gênés',
+  },
   decharge: {
     name: 'Décharge',
     role: 'Seule à prendre les déchets très sales. Absorbe sans limite.',
     money: `Coûte ${fr(DUMP_COST)} € par paquet et fait baisser l’indice de circularité.`,
+    urba: 'Urbanisme : gêne beaucoup les quartiers proches (zone rouge pendant la pose) : ils jettent plus, et plus sale.',
     inputs: 'déchets très sales',
     outputs: 'rien (perte)',
   },
@@ -111,9 +126,10 @@ export const ACTOR_ORDER: ActorKind[] = [
   'ambassade',
   'ressourcerie',
   'atelier',
+  'bureau',
 ];
 
-/** Numéro d'affichage d'un acteur dans le livre : 01 à 10. */
+/** Numéro d'affichage d'un acteur dans le livre : 01 à 11. */
 export const actorNumber = (kind: ActorKind): string => String(ACTOR_ORDER.indexOf(kind) + 1).padStart(2, '0');
 
 /** Chiffres du simulateur, formatés pour la fiche d'un acteur. */
@@ -129,7 +145,9 @@ export function actorStats(kind: ActorKind): { capacity: string; rate: string; c
           ? `réparables +${RESSOURCERIE.boost * 100} pts / niveau`
           : kind === 'atelier'
             ? `pannes −${ATELIER.cut * 100} % / niveau`
-            : `camions +${GARAGE.speed * 100} % / niveau`,
+            : kind === 'bureau'
+              ? `gêne −${BUREAU.cut * 100} % / niveau`
+              : `camions +${GARAGE.speed * 100} % / niveau`,
     cost: d.cost === 0 ? 'offert' : `${d.cost} €`,
     upkeep: d.upkeep === 0 ? 'sans entretien' : `${fr(d.upkeep)} € / s`,
   };
@@ -146,6 +164,7 @@ export const ALL_TOOLS: Tool[] = [
   'place:ambassade',
   'place:ressourcerie',
   'place:atelier',
+  'place:bureau',
   'upgrade',
   'renovate',
   'priority',
@@ -183,15 +202,18 @@ export const toolLabel = (tool: Tool): string =>
     ? ACTOR_LABEL[tool.slice('place:'.length) as ActorKind]
     : ACTION_LABEL[tool as keyof typeof ACTION_LABEL];
 
-/** Titre et texte de l’infobulle d’un outil de la barre d’actions ; `money` faux : sans un mot d'argent. */
-export function toolInfo(tool: Tool, money = true): { title: string; text: string } {
+/**
+ * Titre et texte de l’infobulle d’un outil de la barre d’actions ; `money` faux : sans un mot d'argent ; `urba` : avec
+ * l'effet du bâtiment sur les quartiers proches.
+ */
+export function toolInfo(tool: Tool, money = true, urba = false): { title: string; text: string } {
   if (tool.startsWith('place:')) {
     const kind = tool.slice('place:'.length) as ActorKind;
-    const { name, role, money: pay } = ACTOR_INFO[kind],
+    const { name, role, money: pay, urba: near } = ACTOR_INFO[kind],
       cat = CATEGORY_INFO[CATEGORY[kind]];
     return {
       title: `Placer : ${name.toLowerCase()}`,
-      text: `${cat.name} : ${cat.text}. ${role}${money ? `${pay ? ` ${pay}` : ''} Coût : ${ACTOR_DEFS[kind].cost} €.` : ''}`,
+      text: `${cat.name} : ${cat.text}. ${role}${urba && near ? ` ${near}` : ''}${money ? `${pay ? ` ${pay}` : ''} Coût : ${ACTOR_DEFS[kind].cost} €.` : ''}`,
     };
   }
   switch (tool) {
@@ -296,7 +318,7 @@ export const HELP_PAGES: HelpPage[] = [
     title: 'Les acteurs',
     subtitle: '2/2',
     backdrop: 'CIRCUIT',
-    actors: ['decharge', 'garage', 'ambassade', 'ressourcerie', 'atelier'],
+    actors: ['decharge', 'garage', 'ambassade', 'ressourcerie', 'atelier', 'bureau'],
   },
   {
     layout: 'tools',

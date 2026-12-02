@@ -132,6 +132,9 @@
           </span>
         {/if}
         {#if ui.repairable > 0}<span class="chip">✚ réparable : {pct(ui.repairable)}</span>{/if}
+        {#if ui.urbanisme}<span class="chip" class:missing={ui.annoyed > 0}
+            >{ui.annoyed ? `Quartiers gênés : ${ui.annoyed}` : 'Aucun quartier gêné'}</span
+          >{/if}
       </div>
     {/if}
   </div>

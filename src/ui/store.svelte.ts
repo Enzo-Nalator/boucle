@@ -38,6 +38,9 @@ export const ui = $state({
   veryDirty: 0,
   /** Chance qu'un déchet neuf soit réparable, ressourcerie comprise (0 : pas de réparables). */
   repairable: 0,
+  /** Urbanisme actif dans la partie, et nombre de quartiers gênés. */
+  urbanisme: false,
+  annoyed: 0,
   /** Annonce d'une évolution de la partie (nouvelle matière, plus de déchets…). */
   news: '',
   index: 0,

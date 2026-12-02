@@ -1,4 +1,4 @@
-import { RECYCLE_REVENUE } from '../../src/sim/defs';
+import { ACTOR_DEFS, RECYCLE_REVENUE } from '../../src/sim/defs';
 import { describe, it, expect } from 'vitest';
 import { createWorld } from '../../src/sim/world';
 import { accepts, processActor } from '../../src/sim/actors';
@@ -23,7 +23,7 @@ describe('actors', () => {
     const b0 = w.budget;
     a.queue.push(...[0, 1, 2, 3, 4].map(() => pk()));
     run(w, 10);
-    expect(w.budget - b0).toBeCloseTo(5 * RECYCLE_REVENUE - 0.3 * 10, 1); // gain moins entretien
+    expect(w.budget - b0).toBeCloseTo(5 * RECYCLE_REVENUE - ACTOR_DEFS.recycleur.upkeep * 10, 1); // gain moins entretien
     expect(a.out.filter(p => p.kind === 'matiere' && !p.dirt && p.res === 'plastique')).toHaveLength(5);
   });
 
@@ -34,7 +34,7 @@ describe('actors', () => {
     const b0 = w.budget;
     a.queue.push(pk(1), pk(1));
     run(w, 10);
-    expect(w.budget - b0).toBeCloseTo(RECYCLE_REVENUE - 0.3 * 10, 1); // 2 × moitié, moins l’entretien
+    expect(w.budget - b0).toBeCloseTo(RECYCLE_REVENUE - ACTOR_DEFS.recycleur.upkeep * 10, 1); // 2 × moitié, moins l’entretien
     expect(a.out.filter(p => p.kind === 'matiere' && p.dirt === 0)).toHaveLength(2);
   });
 

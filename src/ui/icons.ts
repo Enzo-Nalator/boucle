@@ -20,6 +20,8 @@ const BUILDING_SVG: Record<ActorKind, string> = {
   reparateur: '<polygon points="12,3 21,11 3,11"/><rect x="5" y="11" width="14" height="9"/>',
   decharge: '<polygon points="2,20 12,4 22,20"/>',
   garage: '<path fill-rule="evenodd" d="M2 10 L12 4 L22 10 V20 H2 Z M7 12 H17 V20 H7 Z"/>',
+  bureau:
+    '<rect x="3" y="5" width="11" height="16"/><circle cx="18" cy="11" r="4"/><rect x="17" y="14" width="2" height="7"/>',
   atelier:
     '<path d="M14.5 3a5 5 0 0 0-4.6 6.9L3 16.8 7.2 21l6.9-6.9A5 5 0 0 0 21 9.5l-3 3-3.5-1-1-3.5 3-3a5 5 0 0 0-2-.5z"/>',
   ressourcerie:

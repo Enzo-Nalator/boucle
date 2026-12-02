@@ -4,6 +4,7 @@
   import { RES_CSS, RES_NAME } from './buildings';
   import { toolGroups, toolInfo, toolLabel } from './help';
   import { toolIcon } from './icons';
+  import ToolCard from './ToolCard.svelte';
   import { ui } from './store.svelte';
   import { tooltip } from './tipAction';
 
@@ -49,7 +50,7 @@
                 aria-pressed={ui.tool === t.tool}
                 onclick={() => (ui.tool = ui.tool === t.tool ? 'route' : t.tool)}
                 class:named={ui.show.names}
-                use:tooltip={toolInfo(t.tool, money)}
+                use:tooltip={toolInfo(t.tool, money, ui.urbanisme)}
               >
                 <svg viewBox="0 0 24 24" aria-hidden="true">{@html toolIcon(t.tool)}</svg>
                 {#if ui.show.names}<span class="name">{toolLabel(t.tool)}</span>{/if}
@@ -60,6 +61,8 @@
         </div>
       {/each}
     </div>
+    <!-- la fiche de l'outil choisi, juste au-dessus de la barre, quelle que soit sa hauteur -->
+    <ToolCard />
   </nav>
 {/if}
 

@@ -28,6 +28,7 @@ const BASE: Record<ActorKind, string> = {
   ambassade: '#d4efe4',
   ressourcerie: '#f6d6ec',
   atelier: '#ffd8a8',
+  bureau: '#cfeef5',
 };
 
 const r = (x: number, y: number, w: number, h: number, c: string) =>
@@ -114,6 +115,13 @@ function building(kind: ActorKind, res: Res): string {
         r(-18, -8, 36, 4, '#2b2f36') +
         r(-7, 3, 14, 11, '#dfe6ee') +
         '<circle cx="0" cy="-14" r="8" fill="#f08c00"/><circle cx="0" cy="-14" r="3.5" fill="#fff"/>'
+      );
+    case 'bureau':
+      return (
+        r(-16, -12, 22, 26, '#3d5a80') +
+        [0, 1, 2].flatMap(i => [0, 1].map(j => r(-13 + 9 * j, -8 + 7 * i, 6, 4, '#dfe6ee'))).join('') +
+        r(11, 2, 3, 12, '#8a5a3c') +
+        '<circle cx="12.5" cy="-2" r="7" fill="#3bb273"/>'
       );
   }
 }

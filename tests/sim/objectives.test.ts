@@ -136,6 +136,23 @@ describe('objectifs', () => {
     expect(measure(w, { type: 'upgrade' }).done).toBe(true);
   });
 
+  it('urbanisme : « plus aucun quartier gêné » compte les quartiers tranquilles ; « près d’un quartier »', () => {
+    const w = createWorld(1);
+    w.budget = 1e6;
+    w.urbanisme = true;
+    place(w, 'quartier', 100, 300);
+    place(w, 'quartier', 900, 300);
+    const d = place(w, 'decharge', 160, 300);
+    expect(measure(w, { type: 'calm' })).toMatchObject({ text: 'Plus aucun quartier gêné', value: 1, target: 2 });
+    applyCommand(w, { type: 'demolish', id: d });
+    expect(measure(w, { type: 'calm' }).done).toBe(true);
+    const near: Objective = { type: 'near', kind: 'reparateur' };
+    place(w, 'reparateur', 500, 300);
+    expect(measure(w, near)).toMatchObject({ text: 'Placer un réparateur près d’un quartier', done: false });
+    place(w, 'reparateur', 900, 450);
+    expect(measure(w, near).done).toBe(true);
+  });
+
   it('mesures : gagner, construire, relier', () => {
     const w = createWorld(1);
     w.budget = 1e6;

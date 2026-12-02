@@ -37,6 +37,7 @@ export function createWorld(seed: number, map: MapId = 'plaine'): World {
     byRes: {},
     repairable: REPAIRABLE_SHARE,
     returnRepairable: 1,
+    urbanisme: false, // la mission 4 l'allume ; le Réseau infini n'est pas encore équilibré avec
   };
 }
 

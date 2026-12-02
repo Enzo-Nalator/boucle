@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { createRun } from '../../src/modes/director';
-import { CAMPAIGN, infini, MISSION_1, MISSION_2, MISSION_3, type Scenario } from '../../src/scenarios';
+import { CAMPAIGN, infini, MISSION_1, MISSION_2, MISSION_3, MISSION_4, type Scenario } from '../../src/scenarios';
 import { distToPolyline } from '../../src/sim/geo';
+import { neighborly, nuisance } from '../../src/sim/urba';
 import { distancesTo } from '../../src/sim/network';
 import { applyCommand, refusal } from '../../src/sim/world';
 import { DT } from '../../src/sim/defs';
@@ -137,7 +138,7 @@ describe('mission 2 : trier et réparer', () => {
   it('la boucle de la mission 1 tourne déjà ; plastique et verre ; pas encore de réparables ni d’événements', () => {
     const r = createRun(1, MISSION_2),
       w = r.world;
-    expect(CAMPAIGN).toEqual([MISSION_1, MISSION_2, MISSION_3]);
+    expect(CAMPAIGN).toEqual([MISSION_1, MISSION_2, MISSION_3, MISSION_4]);
     expect([r.hidden(), w.budget]).toEqual([['money', 'upgrade', 'rate', 'index'], Infinity]);
     expect(w.actors.map(a => a.kind)).toEqual(['quartier', 'tri', 'recycleur', 'fabricant', 'decharge']);
     const q = w.actors[0];
@@ -276,6 +277,93 @@ describe('mission 3 : la rivière', () => {
     until(r, () => !!w.over);
     expect(w.over).toBe('victoire');
     expect(titles()).toEqual(['Trois minutes tenues !']);
+  });
+});
+
+describe('mission 4 : la ville', () => {
+  type W = ReturnType<typeof createRun>['world'];
+  const find = (w: W, k: string, res?: string) => w.actors.find(a => a.kind === k && (!res || a.res === res))!;
+  const quartiers = (w: W) => w.actors.filter(a => a.kind === 'quartier');
+  /** Déplace un bâtiment : le vendre, le reposer, le relier. */
+  const move = (
+    r: ReturnType<typeof createRun>,
+    kind: string,
+    x: number,
+    y: number,
+    to: { x: number; y: number },
+    res?: string,
+  ) => {
+    r.step([{ type: 'demolish', id: find(r.world, kind, res).id }]);
+    r.step([{ type: 'place', kind: kind as 'tri', x, y, ...(res ? { res: res as 'verre' } : {}) }]);
+    r.step([{ type: 'route', from: find(r.world, kind, res), to }]);
+  };
+  /** Les étapes 1 et 2 jouées proprement : décharge et tri éloignés, réparateur près du quartier de gauche. */
+  const toStage3 = (r: ReturnType<typeof createRun>) => {
+    const w = r.world;
+    move(r, 'decharge', 300, 640, { x: 300, y: 380 });
+    move(r, 'tri', 850, 560, { x: 850, y: 470 });
+    r.step([]);
+    r.step([{ type: 'place', kind: 'reparateur', x: 200, y: 300 }]);
+    r.step([{ type: 'route', from: find(w, 'reparateur'), to: { x: 200, y: 380 } }]);
+    until(r, () => r.stage().index === 2);
+  };
+
+  it('l’urbanisme est actif ; au départ, la décharge et le tri gênent les deux quartiers', () => {
+    const r = createRun(1, MISSION_4),
+      w = r.world;
+    expect([w.urbanisme, r.hidden()]).toEqual([true, []]);
+    expect(quartiers(w).map(q => nuisance(w, q) > 0.3)).toEqual([true, true]);
+    expect(r.objectives()).toMatchObject([{ text: 'Plus aucun quartier gêné', value: 0, target: 2 }]);
+  });
+
+  it('éloigner ce qui gêne, un réparateur voisin, puis la ville grandit : déplacer et améliorer tient 3 minutes', () => {
+    const r = createRun(1, MISSION_4),
+      w = r.world;
+    const titles: string[] = [];
+    const log = () => titles.push(...r.notes().map(n => n.title));
+    move(r, 'decharge', 300, 640, { x: 300, y: 380 });
+    move(r, 'tri', 850, 560, { x: 850, y: 470 });
+    log();
+    expect(titles).toContain('Quartiers tranquilles');
+    expect(r.stage().index).toBe(1);
+    r.step([{ type: 'place', kind: 'reparateur', x: 200, y: 300 }]);
+    r.step([{ type: 'route', from: find(w, 'reparateur'), to: { x: 200, y: 380 } }]);
+    log();
+    expect(titles).toContain('Bon voisin');
+    expect(neighborly(w, quartiers(w)[0])).toBeGreaterThan(0);
+    until(r, () => r.stage().index === 2);
+    const t3 = w.time;
+    r.step([]);
+    const q3 = quartiers(w)[2];
+    expect(nuisance(w, q3)).toBeGreaterThan(0.2); // il s'installe contre le recycleur de verre
+    r.step([{ type: 'route', from: q3, to: { x: 1120, y: 470 } }]);
+    move(r, 'recycleur', 1210, 420, { x: 1180, y: 470 }, 'verre');
+    r.step([{ type: 'upgrade', id: find(w, 'tri').id }]);
+    until(r, () => w.time - t3 >= 61);
+    const q4 = quartiers(w)[3];
+    expect(nuisance(w, q4)).toBeGreaterThan(0.5); // contre le recycleur de plastique
+    r.step([{ type: 'route', from: q4, to: { x: 640, y: 380 } }]);
+    move(r, 'recycleur', 760, 620, { x: 760, y: 470 }, 'plastique');
+    r.step([{ type: 'upgrade', id: find(w, 'tri').id }]);
+    r.step([{ type: 'upgrade', id: find(w, 'recycleur', 'plastique').id }]);
+    r.step([{ type: 'upgrade', id: find(w, 'recycleur', 'verre').id }]);
+    until(r, () => !!w.over);
+    log();
+    expect(w.over).toBe('victoire');
+    expect(titles).toEqual(expect.arrayContaining(['La ville grossit', 'Ville tranquille', 'La ville respire']));
+  });
+
+  it('étape 3 en reliant seulement les nouveaux quartiers, sans rien déplacer : ça déborde', () => {
+    const r = createRun(1, MISSION_4),
+      w = r.world;
+    toStage3(r);
+    const t3 = w.time;
+    r.step([]);
+    r.step([{ type: 'route', from: quartiers(w)[2], to: { x: 1120, y: 470 } }]);
+    until(r, () => w.time - t3 >= 61);
+    r.step([{ type: 'route', from: quartiers(w)[3], to: { x: 640, y: 380 } }]);
+    until(r, () => !!w.over);
+    expect(w.over).toBe('debordement');
   });
 });
 

@@ -1,11 +1,12 @@
 import Phaser from 'phaser';
 import { createRun, type Endless } from '../modes/director';
 import { CAMPAIGN, infini, type Scenario } from '../scenarios';
-import { DT } from '../sim/defs';
+import { DT, URBA } from '../sim/defs';
 import { circularityCounts, moneyPerMinute } from '../sim/metrics';
 import { dirtFactor, repairChance } from '../sim/step';
+import { nuisance } from '../sim/urba';
 import { RES_NAME } from '../ui/buildings';
-import type { Command, Pt } from '../sim/types';
+import type { ActorKind, Command, Pt } from '../sim/types';
 import type { Note } from '../sim/objectives';
 import { bestKey, browserStorage, saveBest } from '../ui/best';
 import { planRoute, refusal } from '../sim/world';
@@ -151,6 +152,8 @@ export class GameScene extends Phaser.Scene {
     ui.veryDirty = w.veryDirty * dirtFactor(w);
     ui.repairable = repairChance(w, w.repairable);
     ui.dumped = w.actors.some(a => a.kind === 'decharge');
+    ui.urbanisme = w.urbanisme;
+    ui.annoyed = w.actors.filter(a => a.kind === 'quartier' && nuisance(w, a) > 0.01).length;
     ui.materials = w.activeRes.map(res => ({
       res,
       covered: w.actors.some(a => a.kind === 'recycleur' && a.res === res),
@@ -190,6 +193,7 @@ export class GameScene extends Phaser.Scene {
     const w = this.endless.world;
     this.preview.clear();
     this.price.setVisible(false);
+    this.drawZones();
     if (!this.drag) return this.drawTarget();
     const c = routeCommand(w, this.drag.start, this.pointer);
     if (c?.type !== 'route') {
@@ -210,6 +214,22 @@ export class GameScene extends Phaser.Scene {
     if (n) parts.push(`${n} carrefour${n > 1 ? 's' : ''}`);
     if (plan.water) parts.push('pont');
     if (parts.length) this.showPrice(parts.join(' · '), bad, this.pointer.x, this.pointer.y - 40);
+  }
+
+  /** Urbanisme : en posant un bâtiment qui gêne (rouge) ou qui aide (vert, le réparateur), la zone de chaque quartier. */
+  private drawZones(): void {
+    const w = this.endless.world;
+    if (!w.urbanisme || !ui.tool.startsWith('place:')) return;
+    const kind = ui.tool.slice('place:'.length) as ActorKind;
+    const color = URBA.weight[kind] ? 0xe5484d : kind === 'reparateur' ? 0x2f9e44 : null;
+    if (color === null) return;
+    for (const q of w.actors)
+      if (q.kind === 'quartier')
+        this.preview
+          .fillStyle(color, 0.08)
+          .fillCircle(q.x, q.y, URBA.radius)
+          .lineStyle(2, color, 0.45)
+          .strokeCircle(q.x, q.y, URBA.radius);
   }
 
   /** Outils à appui : halo blanc sur la cible survolée, et ce que le clic coûtera ou rapportera. */

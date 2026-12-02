@@ -36,7 +36,7 @@
             ]
           : sel === 'reparateur'
             ? [{ res: 'verre' as const, reusable: true }]
-            : sel === 'garage' || sel === 'ambassade' || sel === 'ressourcerie' || sel === 'atelier'
+            : CATEGORY[sel] === 'soutien'
               ? []
               : [
                   { res: 'bio' as const, dirt: 2 as const },
@@ -87,7 +87,7 @@
     <Heading {n} title={page.title} subtitle={page.subtitle} align="right" />
     {#key sel}
       <div class="hb-card hb-pop" style="--i:1; transform: rotate(0.8deg)">
-        <strong>{info.name}</strong> — {info.role}{info.money ? ` ${info.money}` : ''}
+        <strong>{info.name}</strong> — {info.role}{info.money ? ` ${info.money}` : ''}{info.urba ? ` ${info.urba}` : ''}
         <div class="chips">
           <span class="hb-chip">{stats.capacity}</span><span class="hb-chip">{stats.rate}</span><span class="hb-chip"
             >{stats.cost}</span

@@ -4,7 +4,7 @@
   import { ui } from './store.svelte';
 
   /** Fiche de l'outil en main (sur tablette, pas de survol) ; rien pour la route, l'outil par défaut. */
-  const info = $derived(ui.tool === 'route' ? null : toolInfo(ui.tool, !ui.hidden.includes('money')));
+  const info = $derived(ui.tool === 'route' ? null : toolInfo(ui.tool, !ui.hidden.includes('money'), ui.urbanisme));
 </script>
 
 {#if ui.screen === 'play' && info}
@@ -22,7 +22,7 @@
   .card {
     position: absolute;
     right: 12px;
-    bottom: 120px;
+    bottom: calc(100% + 4px); /* au-dessus de la barre d'outils, qui la contient */
     width: 270px;
     max-height: 45vh;
     overflow: auto;

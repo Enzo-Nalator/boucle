@@ -1,7 +1,7 @@
 import type { Actor, Command, Pt, Res, Route, World } from '../sim/types';
 import type { Tool } from '../ui/store.svelte';
 import { resolve } from '../sim/network';
-import { DEMOLISH_REFUND } from '../sim/defs';
+import { CATEGORY, DEMOLISH_REFUND } from '../sim/defs';
 import { buildingValue, MAX_LEVEL, refusal, RENOVATE_COST, upgradeCost } from '../sim/world';
 import { distToPolyline } from './layout';
 
@@ -98,11 +98,7 @@ export function hoverInfo(w: World, c: Command, money = true): { text: string; o
         : yes(money ? `Démolir : +${euros(buildingValue(a.kind, a.level) * DEMOLISH_REFUND)}` : 'Démolir');
     }
     case 'priority':
-      return a.kind === 'quartier' ||
-        a.kind === 'garage' ||
-        a.kind === 'ambassade' ||
-        a.kind === 'ressourcerie' ||
-        a.kind === 'atelier'
+      return a.kind === 'quartier' || CATEGORY[a.kind] === 'soutien' // le soutien ne reçoit rien
         ? no('Pas de priorité pour ce bâtiment')
         : yes(`Priorité ${(a.priority + 1) % 3}${money ? ' : gratuit' : ''}`);
   }

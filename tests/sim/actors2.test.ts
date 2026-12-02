@@ -1,4 +1,4 @@
-import { FABRICATE_REVENUE } from '../../src/sim/defs';
+import { ACTOR_DEFS, DWELL, FABRICATE_REVENUE } from '../../src/sim/defs';
 import { describe, it, expect } from 'vitest';
 import { applyCommand, createWorld, planRoute } from '../../src/sim/world';
 import { accepts, processActor } from '../../src/sim/actors';
@@ -129,7 +129,7 @@ describe('fabricant / réparateur', () => {
     const b0 = w.budget;
     f.queue.push(...[1, 2, 3, 4, 5].map(() => pk({ kind: 'matiere' }, 'verre')));
     run(w, 20);
-    expect(w.budget - b0).toBeCloseTo(5 * FABRICATE_REVENUE - 0.3 * 20, 1); // gain moins entretien
+    expect(w.budget - b0).toBeCloseTo(5 * FABRICATE_REVENUE - ACTOR_DEFS.fabricant.upkeep * 20, 1); // gain moins entretien
     expect(f.out.filter(p => p.kind === 'objet' && !p.repaired && p.res === 'verre')).toHaveLength(5);
   });
   it('réparateur : refuse le non réutilisable, répare le réutilisable', () => {
@@ -250,10 +250,10 @@ describe('départs', () => {
     return { w, r, f };
   };
   const matter = (n: number) => Array.from({ length: n }, () => pk({ kind: 'matiere', ready: undefined }, 'verre'));
-  it('un paquet reste 0,5 s dans le bâtiment avant de partir', () => {
+  it('un paquet reste DWELL secondes dans le bâtiment avant de partir', () => {
     const { w, r } = pair();
     get(w, r).out.push(...matter(1));
-    run(w, 0.4);
+    run(w, DWELL - 0.1);
     expect(w.trucks).toHaveLength(0);
     run(w, 0.2);
     expect(w.trucks).toHaveLength(1);
@@ -276,7 +276,7 @@ describe('départs', () => {
     link(w, r, g);
     expect(garageLevel(w)).toBe(1);
     get(w, r).out.push(...matter(5));
-    run(w, 0.6);
+    run(w, DWELL + 0.1);
     expect(w.trucks.map(t => t.load.length)).toEqual([2, 2, 1]);
     const d = w.trucks[0].d;
     run(w, 0.05);

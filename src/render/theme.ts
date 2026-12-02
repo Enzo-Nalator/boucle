@@ -25,6 +25,7 @@ export const ACTOR_BASE: Record<ActorKind, number> = {
   ambassade: 0xd4efe4,
   ressourcerie: 0xf6d6ec,
   atelier: 0xffd8a8,
+  bureau: 0xcfeef5,
 };
 export const ACTOR_LABEL: Record<ActorKind, string> = {
   quartier: 'Quartier',
@@ -37,4 +38,5 @@ export const ACTOR_LABEL: Record<ActorKind, string> = {
   ambassade: 'Ambassade',
   ressourcerie: 'Ressourcerie',
   atelier: 'Maintenance',
+  bureau: 'Urbanisme',
 };

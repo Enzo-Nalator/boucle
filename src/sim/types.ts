@@ -11,7 +11,8 @@ export type ActorKind =
   | 'garage'
   | 'ambassade'
   | 'ressourcerie'
-  | 'atelier';
+  | 'atelier'
+  | 'bureau';
 export type Pt = { x: number; y: number };
 export type Tally = 'recycle' | 'fabricate' | 'repair' | 'dump' | 'clean';
 export type Packet = {
@@ -93,6 +94,8 @@ export type World = {
    */
   repairable: number;
   returnRepairable: number;
+  /** Urbanisme : les bâtiments proches d'un quartier le gênent ; un réparateur proche l'aide (voir URBA). */
+  urbanisme: boolean;
   /** Gains et frais de traitement des 60 dernières secondes (id/kind : l'acteur qui a payé ou coûté). */
   cash: { t: number; id: number; kind: ActorKind; v: number }[];
 };
@@ -108,6 +111,7 @@ export type Settings = Partial<
     | 'emitRate'
     | 'repairable'
     | 'returnRepairable'
+    | 'urbanisme'
   >
 >;
 export type Command =

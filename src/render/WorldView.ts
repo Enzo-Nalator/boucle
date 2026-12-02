@@ -6,6 +6,7 @@ import { levelPips, pointAt } from './layout';
 import { ACTOR_DEFS } from '../sim/defs';
 import { inWater, MAPS } from '../sim/maps';
 import { Pops } from './pops';
+import { neighborly, nuisance } from '../sim/urba';
 import { RES_NAME } from '../ui/buildings';
 
 const R = 30; // rayon de la pastille : sert aussi à la détection du toucher
@@ -13,16 +14,18 @@ const WHITE = 0xffffff,
   DIRT = 0x5a3214;
 const ROAD_W = 22, // deux voies
   LANE = 5.5;
-const COLS = 6,
-  STEP = 10,
+const RING_IN = R + 3, // file d'attente : des cases en arc autour de la pastille, ouvert en bas pour le nom
+  RING_OUT = R + 11,
+  RING_FROM = (150 * Math.PI) / 180, // de 150° à 390° (sens horaire, 0 = à droite) : 240° par-dessus
+  RING_SWEEP = (240 * Math.PI) / 180,
   STUCK_SHOW = 1.5, // secondes avant d'afficher qu'un paquet est coincé
   POP_TIME = 1.2; // durée (s) d'un « +4 € » au-dessus d'un bâtiment
 /** Emprise dessinée d'un bâtiment posé en p (monde) : pastille, puis au plus 2 rangées de cases et son nom dessous. */
 export const buildingBox = (p: { x: number; y: number }) => ({
   left: p.x - R,
   right: p.x + R,
-  top: p.y - R,
-  bottom: p.y + R + 4 + 2 * STEP + 18,
+  top: p.y - RING_OUT,
+  bottom: p.y + R + 30,
 });
 
 export const vec = (pts: { x: number; y: number }[]): Phaser.Math.Vector2[] =>
@@ -105,6 +108,12 @@ function building(g: G, a: Actor) {
       g.fillStyle(0xf08c00, 1).fillCircle(x, y - 14, 8);
       g.fillStyle(WHITE, 1).fillCircle(x, y - 14, 3.5);
       break;
+    case 'bureau': // immeuble de bureaux et arbre : on planifie la ville
+      rect(g, x - 16, y - 12, 22, 26, 0x3d5a80);
+      for (let i = 0; i < 3; i++) for (let j = 0; j < 2; j++) rect(g, x - 13 + 9 * j, y - 8 + 7 * i, 6, 4, 0xdfe6ee);
+      rect(g, x + 11, y + 2, 3, 12, 0x8a5a3c);
+      g.fillStyle(0x3bb273, 1).fillCircle(x + 12.5, y - 2, 7);
+      break;
     case 'decharge':
       tri(g, 0x8b7d70, x - 20, y + 14, x + 20, y + 14, x, y - 14);
       tri(g, 0x6e6258, x - 4, y + 14, x + 20, y + 14, x + 6, y - 2);
@@ -117,6 +126,24 @@ function building(g: G, a: Actor) {
         g.fillStyle(0x4a423b, 1).fillCircle(x + dx, y + dy, 2);
       break;
   }
+}
+
+/** Case en portion d'anneau, entre les rayons r0 et r1 et les angles a0 et a1. */
+function sector(
+  g: G,
+  x: number,
+  y: number,
+  r0: number,
+  r1: number,
+  a0: number,
+  a1: number,
+  c: number,
+  a: number,
+  outline = false,
+) {
+  g.beginPath().arc(x, y, r1, a0, a1).arc(x, y, r0, a1, a0, true).closePath();
+  if (outline) g.lineStyle(1.5, c, a).strokePath();
+  else g.fillStyle(c, a).fillPath();
 }
 
 /** Marque d'un déchet : point brun = sale, croix brune sur fond blanc = très sale, croix blanche = réutilisable. */
@@ -240,7 +267,7 @@ export class WorldView {
     for (const t of w.trucks) truck(g, byId.get(t.road)!, t.d, t.dir, t.load);
     const deg = degrees(w);
     for (const j of w.junctions) if ((deg.get(j.id) ?? 0) >= 3) this.crossing(j);
-    for (const a of w.actors) this.actor(a, w.time, buildings);
+    for (const a of w.actors) this.actor(a, w, buildings);
     this.pops.draw(money ? w.cash : [], w.time, id => {
       const a = w.actors.find(x => x.id === id);
       return a && { x: a.x, y: a.y - R - 6 };
@@ -271,7 +298,8 @@ export class WorldView {
     return t;
   }
 
-  private actor(a: Actor, time: number, details: boolean) {
+  private actor(a: Actor, w: World, details: boolean) {
+    const time = w.time;
     const g = this.g,
       off = a.offlineUntil > time,
       alpha = off ? 0.35 : 1,
@@ -283,36 +311,41 @@ export class WorldView {
       stuck = items.some(p => (p.stuck ?? 0) > STUCK_SHOW); // personne de relié n'en veut
 
     g.fillStyle(INK, 0.15 * alpha).fillEllipse(a.x, a.y + R * 0.8, R * 2, R * 0.5);
-    if (danger) g.lineStyle(5, 0xe5484d, 0.35 + 0.5 * Math.sin(now / 120) ** 2).strokeCircle(a.x, a.y, R + 6);
+    if (danger) g.lineStyle(5, 0xe5484d, 0.35 + 0.5 * Math.sin(now / 120) ** 2).strokeCircle(a.x, a.y, RING_OUT + 4);
+    // bord de la pastille : rouge s'il garde un paquet dont personne ne veut, orange si le quartier est gêné, blanc sinon
+    const annoyed = a.kind === 'quartier' && nuisance(w, a) > 0.01,
+      edge = stuck ? 0xe5484d : annoyed ? 0xf08c00 : WHITE;
     g.fillStyle(ACTOR_BASE[a.kind], alpha).fillCircle(a.x, a.y, R);
-    g.lineStyle(3, WHITE, alpha).strokeCircle(a.x, a.y, R);
+    g.lineStyle(edge === WHITE ? 3 : 5, edge, alpha).strokeCircle(a.x, a.y, R);
     building(g, a);
     if (off) g.fillStyle(WHITE, 0.55).fillCircle(a.x, a.y, R);
-    // cercle rouge : il manque le bâtiment qui prendrait ce qu'il garde (visible même sans les cases)
-    if (stuck) g.lineStyle(4, 0xe5484d, 0.9).strokeCircle(a.x, a.y, R + 5);
-
-    // stock : une case par place de la file, colorée par matière (carré = déchet, rond = matière, triangle = objet)
-    const n = details ? Math.min(cap, 12) : 0,
-      rows = Math.ceil(n / COLS), // un garage ne stocke rien : pas de cases
-      by = a.y + R + 4,
-      x0 = a.x - (COLS * STEP - 2) / 2;
-    if (n) g.fillStyle(WHITE, 0.9 * alpha).fillRoundedRect(x0 - 3, by - 3, COLS * STEP + 1, rows * STEP + 4, 5);
-    for (let i = 0; i < n; i++) {
-      const p = items[i],
-        cx = x0 + (i % COLS) * STEP + 4,
-        cy = by + Math.floor(i / COLS) * STEP + 4;
-      if (!p) {
-        g.fillStyle(0xe3e3e3, alpha).fillRect(cx - 4, cy - 4, 8, 8);
-        continue;
+    if (a.kind === 'quartier' && w.urbanisme) {
+      // urbanisme : ✚ vert si un réparateur est proche
+      if (neighborly(w, a) > 0.01) {
+        const bx = a.x - R + 2,
+          by = a.y - R + 2;
+        g.fillStyle(0x2f9e44, 1).fillCircle(bx, by, 8);
+        rect(g, bx - 1.5, by - 5, 3, 10, WHITE);
+        rect(g, bx - 5, by - 1.5, 10, 3, WHITE);
       }
-      g.fillStyle(RES_COLOR[p.res], alpha);
-      if (p.kind === 'dechet') g.fillRect(cx - 4, cy - 4, 8, 8);
-      else if (p.kind === 'matiere') g.fillCircle(cx, cy, 4.4);
-      else g.fillTriangle(cx - 4.7, cy + 4, cx + 4.7, cy + 4, cx, cy - 4.7);
-      mark(g, p, cx, cy, alpha);
-      if ((p.stuck ?? 0) > STUCK_SHOW) g.lineStyle(2, 0xe5484d, alpha).strokeRect(cx - 5.2, cy - 5.2, 10.4, 10.4);
     }
-    const labelY = n ? by + rows * STEP + 3 : by - 2;
+
+    // file d'attente : une case par place, en arc autour de la pastille, de la couleur de la matière
+    const show = details && cap > 0;
+    if (show) {
+      const n = cap >= 1e6 ? Math.min(24, Math.max(12, items.length)) : cap, // la décharge n'a pas de limite
+        step = RING_SWEEP / n,
+        gap = Math.min(0.05, step * 0.2);
+      for (let i = 0; i < n; i++) {
+        const p = items[i],
+          a0 = RING_FROM + i * step + gap / 2,
+          a1 = a0 + step - gap;
+        sector(g, a.x, a.y, RING_IN, RING_OUT, a0, a1, p ? RES_COLOR[p.res] : 0xe3e3e3, alpha);
+        if (p?.dirt) sector(g, a.x, a.y, RING_IN, RING_IN + 3, a0, a1, 0x5a3214, alpha); // sale : liseré brun
+        sector(g, a.x, a.y, RING_IN, RING_OUT, a0, a1, WHITE, alpha, true); // contour blanc, comme la pastille
+      }
+    }
+    const labelY = a.y + R + 4;
 
     // niveau : étoiles dorées en haut à droite
     for (let i = 0; i < levelPips(a.level); i++)

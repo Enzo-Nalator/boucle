@@ -4,6 +4,7 @@ import {
   AMBASSADE,
   ATELIER,
   BRIDGE_COST_PER_PX,
+  BUREAU,
   DUMP_COST,
   FABRICATE_REVENUE,
   OUTAGE,
@@ -558,4 +559,148 @@ export const MISSION_3: Scenario = {
   ],
 };
 
-export const CAMPAIGN: Scenario[] = [MISSION_1, MISSION_2, MISSION_3];
+// Mission 4 : la ville (urbanisme). Sur la carte des lacs, un réseau mal planifié : la décharge contre le quartier de
+// gauche, le tri juste sous celui du haut. Étape 1 : déplacer ce qui gêne, malgré les lacs ; étape 2 : le réparateur,
+// bon voisin ; étape 3 : la ville grandit, des quartiers s'installent près des usines, tenir 3 minutes.
+export const MISSION_4: Scenario = {
+  id: 'mission4',
+  name: 'La ville',
+  hint: 'Les quartiers ont des voisins : éloigne ce qui les gêne, rapproche ce qui les aide.',
+  map: 'lacs',
+  budget: 300,
+  res: ['plastique', 'verre'],
+  set: { emitRate: 0.3, urbanisme: true, repairable: 0.3, returnRepairable: 0.3 },
+  events: false,
+  actors: [
+    { kind: 'quartier', x: 120, y: 380, locked: true },
+    { kind: 'quartier', x: 630, y: 110, locked: true },
+    { kind: 'tri', x: 560, y: 230 }, // juste sous le quartier du haut
+    { kind: 'decharge', x: 230, y: 470 }, // contre le quartier de gauche
+    { kind: 'recycleur', x: 700, y: 330, res: 'plastique' },
+    { kind: 'recycleur', x: 1000, y: 560, res: 'verre' },
+    { kind: 'fabricant', x: 1160, y: 330 },
+  ],
+  roads: [
+    // la grand-rue, entre les lacs
+    {
+      points: [
+        { x: 120, y: 380 },
+        { x: 750, y: 380 },
+        { x: 750, y: 470 },
+        { x: 1180, y: 470 },
+      ],
+    },
+    road(630, 110, 560, 230),
+    road(560, 230, 560, 380),
+    road(230, 470, 230, 380),
+    road(700, 330, 700, 380),
+    road(1000, 560, 1000, 470),
+    road(1160, 330, 1160, 470),
+  ],
+  // les quartiers de l'étape 3 : là où il reste de la place, souvent près des usines
+  // (simulé : relier sans rien déplacer, ou seulement améliorer, déborde ; déplacer ce qui gêne et améliorer tient)
+  quartiers: [
+    { x: 1120, y: 650 }, // contre le recycleur de verre
+    { x: 640, y: 300 }, // contre le recycleur de plastique
+    { x: 330, y: 620 },
+  ],
+  stages: [
+    {
+      intro: [
+        {
+          title: 'Mission 4 : la ville',
+          text: 'Ici, les quartiers ont des voisins. Un centre de tri, un recycleur, un fabricant et surtout une décharge trop proches les gênent : un quartier gêné jette plus de déchets, et plus sales. Un anneau orange l’entoure ; les deux tiens en ont un.',
+        },
+        {
+          title: 'Étape 1 : les nuisances',
+          text: 'Ton prédécesseur a posé la décharge contre le quartier de gauche, et le centre de tri juste sous celui du haut. Déplace-les : vends-les, puis reconstruis-les plus loin. Quand tu choisis un bâtiment, la zone de chaque quartier s’affiche en rouge : construis en dehors. Les lacs, eux, ne laissent pas beaucoup de place.',
+        },
+      ],
+      objectives: [
+        {
+          type: 'calm',
+          done: {
+            title: 'Quartiers tranquilles',
+            text: 'Plus aucun quartier gêné : ils jettent moins, et plus propre. Des routes plus longues, c’est le prix à payer ; un bon urbaniste trouve l’équilibre.',
+          },
+        },
+      ],
+    },
+    {
+      intro: [
+        {
+          title: 'Étape 2 : le bon voisin',
+          text: 'Un bâtiment de traitement ne gêne pas toujours : le réparateur est un bon voisin. Près d’un quartier (zone verte quand tu le choisis), ses habitants jettent plus de déchets réparables, qu’il remet à neuf tout près. Pose un réparateur près d’un quartier.',
+        },
+      ],
+      objectives: [
+        {
+          type: 'near',
+          kind: 'reparateur',
+          done: {
+            title: 'Bon voisin',
+            text: 'Le badge vert ✚ sur le quartier montre qu’il en profite. Le réparateur doit tout de même être relié à la route pour travailler.',
+          },
+        },
+        { type: 'count', what: 'repair', amount: 8 },
+      ],
+    },
+    {
+      intro: [
+        {
+          title: 'Étape 3 : la ville grandit',
+          text: 'La ville s’étend : de nouveaux quartiers vont s’installer là où il reste de la place, parfois près de tes usines. Tiens 3 minutes. Un quartier gêné jette plus, et finit par déborder : relie vite chaque nouveau venu, et déplace ce qui le gêne.',
+        },
+      ],
+      events: [
+        { at: 0, kind: 'quartier' },
+        {
+          at: 30,
+          note: {
+            title: 'Le bureau d’urbanisme',
+            text: `Un bâtiment de soutien pour la ville qui grandit : relié à la route, le bureau d’urbanisme réduit de ${BUREAU.cut * 100} % la gêne de tous les quartiers, et renforce d’autant l’effet des réparateurs voisins. Améliore-le pour aller plus loin. Mais rien ne vaut un bâtiment bien placé.`,
+          },
+        },
+        {
+          at: 60,
+          kind: 'quartier',
+          note: {
+            title: 'Encore un quartier',
+            text: 'Regarde s’il porte un anneau orange : un bâtiment déplacé coûte moins cher qu’un quartier qui déborde.',
+          },
+        },
+        {
+          at: 120,
+          kind: 'emission',
+          factor: 1.3,
+          note: {
+            title: 'La ville grossit',
+            text: 'Les quartiers jettent 30 % de plus. En bonus, finis sans aucun quartier gêné.',
+          },
+        },
+      ],
+      objectives: [
+        {
+          type: 'survive',
+          seconds: 180,
+          done: {
+            title: 'La ville respire',
+            text: 'Ta boucle a suivi la ville qui grandit. Urbaniste, c’est aussi ça : penser aux voisins avant de construire.',
+          },
+        },
+        {
+          type: 'calm',
+          text: 'Finir sans aucun quartier gêné',
+          bonus: true,
+          after: 120,
+          done: {
+            title: 'Ville tranquille',
+            text: 'Aucun quartier gêné alors que la ville a grandi : bel urbanisme !',
+          },
+        },
+      ],
+    },
+  ],
+};
+
+export const CAMPAIGN: Scenario[] = [MISSION_1, MISSION_2, MISSION_3, MISSION_4];

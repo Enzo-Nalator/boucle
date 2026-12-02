@@ -20,6 +20,7 @@ export function accepts(a: Actor, p: Packet): boolean {
     case 'ambassade':
     case 'ressourcerie':
     case 'atelier':
+    case 'bureau':
       return false;
   }
 }

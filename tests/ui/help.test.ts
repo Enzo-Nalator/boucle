@@ -27,6 +27,7 @@ const KINDS: ActorKind[] = [
   'ambassade',
   'ressourcerie',
   'atelier',
+  'bureau',
 ];
 
 describe('ACTOR_INFO', () => {
@@ -46,13 +47,18 @@ describe('fiches d’acteur', () => {
     }
   });
 
-  it('numérote les 10 acteurs de 01 à 10 dans l’ordre du jeu', () => {
-    expect(ACTOR_ORDER).toHaveLength(10);
-    expect(ACTOR_ORDER.map(actorNumber)).toEqual(['01', '02', '03', '04', '05', '06', '07', '08', '09', '10']);
+  it('numérote les 11 acteurs de 01 à 11 dans l’ordre du jeu', () => {
+    expect(ACTOR_ORDER).toHaveLength(11);
+    expect(ACTOR_ORDER.map(actorNumber).at(-1)).toBe('11');
   });
 
   it('formate les chiffres du simulateur en français', () => {
-    expect(actorStats('recycleur')).toEqual({ capacity: 'file 8', rate: '0,8 / s', cost: '30 €', upkeep: '0,3 € / s' });
+    expect(actorStats('recycleur')).toEqual({
+      capacity: 'file 8',
+      rate: '0,8 / s',
+      cost: '30 €',
+      upkeep: '0,24 € / s',
+    });
     expect(actorStats('quartier').cost).toBe('offert');
     expect(actorStats('decharge').capacity).toBe('file illimitée');
     expect(actorStats('decharge').upkeep).toBe('sans entretien');
@@ -66,6 +72,13 @@ describe('revenus affichés', () => {
     for (const k of KINDS) expect(ACTOR_INFO[k].role).not.toContain('€');
   });
 
+  it('avec l’urbanisme, la fiche dit si le bâtiment gêne ou aide les quartiers proches', () => {
+    expect(toolInfo('place:decharge', true, true).text).toContain('gêne beaucoup');
+    expect(toolInfo('place:reparateur', true, true).text).toContain('bon voisin');
+    expect(toolInfo('place:decharge', true, false).text).not.toContain('Urbanisme');
+    expect(toolInfo('place:garage', true, true).text).not.toContain('Urbanisme');
+  });
+
   it('sans argent (missions 1 et 2), aucune infobulle ne parle d’euros', () => {
     for (const t of ALL_TOOLS) if (t !== 'upgrade') expect(toolInfo(t, false).text).not.toContain('€');
     expect(toolInfo('place:recycleur', true).text).toContain(`${RECYCLE_REVENUE} €`);
@@ -74,7 +87,7 @@ describe('revenus affichés', () => {
 
 describe('toolInfo', () => {
   it('donne un titre et un texte à chaque outil de la barre', () => {
-    expect(ALL_TOOLS).toHaveLength(15);
+    expect(ALL_TOOLS).toHaveLength(16);
     expect(new Set(ALL_TOOLS).size).toBe(ALL_TOOLS.length);
     for (const t of ALL_TOOLS) {
       const i = toolInfo(t);
@@ -146,7 +159,7 @@ describe('HELP_PAGES', () => {
     expect(new Set(words).size).toBe(words.length);
   });
 
-  it('présente chacun des 10 acteurs sur exactement une page', () => {
+  it('présente chacun des 11 acteurs sur exactement une page', () => {
     const seen = HELP_PAGES.flatMap(p => p.actors ?? []);
     expect([...seen].sort()).toEqual([...KINDS].sort());
   });

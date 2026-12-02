@@ -13,6 +13,8 @@ import {
   TRUCKS_PER_LINK,
 } from './defs';
 import { accepts, processActor } from './actors';
+import { bestLevel } from './support';
+import { emitFactor, repairBonus, soilFactor } from './urba';
 import { inWindow } from './metrics';
 import { degrees, distancesTo, leave } from './network';
 import { nextRandom } from './rng';
@@ -22,15 +24,6 @@ import type { Actor, ActorKind, Command, Packet, World } from './types';
 const OVERFLOW_LIMIT = 5,
   LOAD_PX = 150, // un paquet d'avance chez un destinataire « vaut » 150 px de trajet en plus
   EPS = 1e-9;
-
-/** Niveau du meilleur bâtiment (de soutien) de ce type, en service et relié à une route ; 0 sans. */
-const bestLevel = (w: World, kind: ActorKind): number =>
-  Math.max(
-    0,
-    ...w.actors
-      .filter(a => a.kind === kind && a.offlineUntil <= w.time && w.routes.some(r => r.a === a.id || r.b === a.id))
-      .map(a => a.level),
-  );
 
 /** Durée d'une panne de `base` s pour ce bâtiment : ses améliorations et le meilleur atelier l'écourtent. */
 export const outageFor = (w: World, a: Actor, base = OUTAGE.duration): number =>
@@ -46,8 +39,8 @@ export function breakDown(w: World, count: number, base?: number): void {
 }
 
 /** Chance qu'un déchet sorte réparable, ressourcerie comprise ; une chance nulle le reste. */
-export const repairChance = (w: World, base: number): number =>
-  base > 0 ? Math.min(1, base + RESSOURCERIE.boost * bestLevel(w, 'ressourcerie')) : 0;
+export const repairChance = (w: World, base: number, q?: Actor): number =>
+  base > 0 ? Math.min(1, base + RESSOURCERIE.boost * bestLevel(w, 'ressourcerie') + (q ? repairBonus(w, q) : 0)) : 0;
 
 /** Part de la saleté qui reste avec la meilleure ambassade du tri en service (1 sans ambassade). */
 export function dirtFactor(w: World): number {
@@ -68,12 +61,13 @@ function soil(w: World, dirty: number, veryDirty: number): Packet['dirt'] {
 }
 
 function emit(w: World, a: Actor) {
-  a.credit += w.emitRate * DT;
+  a.credit += w.emitRate * emitFactor(w, a) * DT; // urbanisme : un quartier gêné jette plus
   while (a.credit >= 1 - EPS) {
     a.credit -= 1;
     const res = w.activeRes[Math.floor(nextRandom(w) * w.activeRes.length)];
-    const dirt = soil(w, w.contamination, w.veryDirty);
-    const reusable = nextRandom(w) < repairChance(w, w.repairable);
+    const k = soilFactor(w, a);
+    const dirt = soil(w, w.contamination * k, w.veryDirty * k);
+    const reusable = nextRandom(w) < repairChance(w, w.repairable, a);
     a.queue.push({ id: w.nextId++, res, kind: 'dechet', dirt, reusable, repaired: false });
     w.log.push({ t: w.time, ev: 'emit' });
   }
@@ -219,11 +213,12 @@ export function step(w: World, commands: Command[]): void {
     const due = a.returns.filter(x => x.at <= w.time);
     a.returns = a.returns.filter(x => x.at > w.time);
     for (const x of due) {
-      const chance = repairChance(w, w.returnRepairable);
+      const chance = repairChance(w, w.returnRepairable, a),
+        k = soilFactor(w, a);
       a.queue.push({
         ...x.packet,
         kind: 'dechet',
-        dirt: soil(w, w.returnDirty, w.returnVeryDirty),
+        dirt: soil(w, w.returnDirty * k, w.returnVeryDirty * k),
         reusable: chance >= 1 || (chance > 0 && nextRandom(w) < chance), // pas de tirage à 0 ou 100 %
       });
       // il remplace un déchet neuf : sinon une boucle qui marche gonfle sans fin jusqu'au débordement
