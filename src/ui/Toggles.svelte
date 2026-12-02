@@ -5,7 +5,7 @@
   const ITEMS = [
     { key: 'names', label: 'Outils', hint: 'noms sous les boutons' },
     { key: 'details', label: 'Légende', hint: 'matières, saleté, réparables' },
-    { key: 'buildings', label: 'Bâtiments', hint: 'noms et stocks sur le plateau' },
+    { key: 'buildings', label: 'Bâtiments', hint: 'noms sur le plateau' },
   ] as const;
   let open = $state(true);
   const keys = ITEMS.map(it => it.key);

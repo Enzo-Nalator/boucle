@@ -139,6 +139,7 @@ function dispatch(w: World, a: Actor, cap: number) {
     const p = src[i],
       to = waiting(p) ? 'attendre' : choose(w, a, p);
     if (to === null) p.stuck = (p.stuck ?? 0) + DT;
+    else if (!waiting(p)) delete p.stuck; // il a de nouveau un preneur (même s'il doit attendre une place)
     if (to === null || to === 'attendre') {
       i++;
       continue;

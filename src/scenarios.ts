@@ -147,7 +147,7 @@ export const MISSION_1: Scenario = {
           text: 'Le relier à la boucle',
           done: {
             title: 'Recycleur relié',
-            text: 'Les camions lui apportent le plastique trié. Sous chaque bâtiment, des cases montrent ce qu’il stocke ; un cercle rouge signale qu’il garde un paquet dont personne ne veut. Le panneau Affichage, à gauche, montre ou cache les noms des outils, la légende du haut, et les noms et stocks des bâtiments. Laisse tourner le temps de recycler 5 déchets.',
+            text: 'Les camions lui apportent le plastique trié. Les cases autour de chaque bâtiment montrent ce qu’il stocke : son bord devient orange quand il est presque plein, rouge quand il déborde. Un panneau « ! » et des cases cerclées de rouge signalent un paquet dont personne ne veut. Le panneau Affichage, à gauche, montre ou cache les noms des outils, la légende du haut, et les noms des bâtiments. Laisse tourner le temps de recycler 5 déchets.',
           },
         },
         { type: 'count', what: 'recycle', amount: 5 },
@@ -609,7 +609,7 @@ export const MISSION_4: Scenario = {
       intro: [
         {
           title: 'Mission 4 : la ville',
-          text: 'Ici, les quartiers ont des voisins. Un centre de tri, un recycleur, un fabricant et surtout une décharge trop proches les gênent : un quartier gêné jette plus de déchets, et plus sales. Un anneau orange l’entoure ; les deux tiens en ont un.',
+          text: 'Ici, les quartiers ont des voisins. Un centre de tri, un recycleur, un fabricant et surtout une décharge trop proches les gênent : un quartier gêné jette plus de déchets, et plus sales. Un panneau violet de pollution le signale ; les deux tiens en ont un.',
         },
         {
           title: 'Étape 1 : les nuisances',
@@ -666,7 +666,7 @@ export const MISSION_4: Scenario = {
           kind: 'quartier',
           note: {
             title: 'Encore un quartier',
-            text: 'Regarde s’il porte un anneau orange : un bâtiment déplacé coûte moins cher qu’un quartier qui déborde.',
+            text: 'Regarde s’il porte le panneau de pollution : un bâtiment déplacé coûte moins cher qu’un quartier qui déborde.',
           },
         },
         {

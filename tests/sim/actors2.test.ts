@@ -72,6 +72,19 @@ describe('tri', () => {
     expect(w.trucks).toHaveLength(0);
     expect(w.log.filter(l => l.ev === 'leak')).toHaveLength(0);
   });
+  it('un paquet coincé n’est plus marqué dès qu’un preneur existe, même s’il doit attendre une place', () => {
+    const w = quiet();
+    const t = place(w, 'tri', 0, 0);
+    get(w, t).out.push(pk(), pk());
+    run(w, 5);
+    expect(get(w, t).out.every(p => (p.stuck ?? 0) > 4)).toBe(true);
+    const r = place(w, 'recycleur', 200, 0, 'plastique');
+    get(w, r).queue.push(...Array.from({ length: 8 }, () => pk())); // plein : il faudra attendre
+    link(w, t, r);
+    run(w, 0.1);
+    expect(get(w, t).out.length).toBe(2);
+    expect(get(w, t).out.some(p => p.stuck)).toBe(false);
+  });
   it('un paquet coincé en tête ne bloque pas les suivants', () => {
     const w = quiet();
     const t = place(w, 'tri', 0, 0),

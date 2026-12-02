@@ -139,11 +139,21 @@ function sector(
   a1: number,
   c: number,
   a: number,
-  outline = false,
+  outline = 0,
 ) {
-  g.beginPath().arc(x, y, r1, a0, a1).arc(x, y, r0, a1, a0, true).closePath();
-  if (outline) g.lineStyle(1.5, c, a).strokePath();
-  else g.fillStyle(c, a).fillPath();
+  // polygone explicite (arc extérieur, puis intérieur à rebours) : toutes les cases ont exactement la même forme
+  const N = 6,
+    pts: Phaser.Math.Vector2[] = [];
+  for (let i = 0; i <= N; i++) {
+    const t = a0 + ((a1 - a0) * i) / N;
+    pts.push(new Phaser.Math.Vector2(x + r1 * Math.cos(t), y + r1 * Math.sin(t)));
+  }
+  for (let i = N; i >= 0; i--) {
+    const t = a0 + ((a1 - a0) * i) / N;
+    pts.push(new Phaser.Math.Vector2(x + r0 * Math.cos(t), y + r0 * Math.sin(t)));
+  }
+  if (outline) g.lineStyle(outline, c, a).strokePoints(pts, true, true);
+  else g.fillStyle(c, a).fillPoints(pts, true, true);
 }
 
 /** Marque d'un déchet : point brun = sale, croix brune sur fond blanc = très sale, croix blanche = réutilisable. */
@@ -256,7 +266,7 @@ export class WorldView {
       }
   }
 
-  /** `money` faux : pas de « +4 € » au-dessus des bâtiments ; `buildings` faux : ni cases ni nom sous eux. */
+  /** `money` faux : pas de « +4 € » au-dessus des bâtiments ; `buildings` faux : pas de nom sous eux. */
   draw(w: World, { money = true, buildings = true } = {}): void {
     const g = this.g;
     g.clear();
@@ -305,16 +315,19 @@ export class WorldView {
       alpha = off ? 0.35 : 1,
       now = this.scene.time.now;
     const cap = ACTOR_DEFS[a.kind].capacity;
-    const f = Math.min(1, (a.kind === 'quartier' ? a.queue.length : Math.max(a.queue.length, a.out.length)) / cap);
-    const danger = a.kind === 'quartier' && f >= 0.8;
     const items = [...a.queue, ...a.out],
-      stuck = items.some(p => (p.stuck ?? 0) > STUCK_SHOW); // personne de relié n'en veut
+      // places : une file d'entrée et une de sortie de `cap` chacune (un quartier et une décharge n'ont que la première)
+      room = a.kind === 'quartier' || a.kind === 'decharge' ? cap : 2 * cap,
+      f = cap && cap < 1e6 ? Math.min(1, items.length / room) : 0, // remplissage, tel que l'arc le montre
+      danger = a.kind === 'quartier' && f >= 0.8,
+      stuck = items.some(p => (p.stuck ?? 0) > STUCK_SHOW), // personne de relié n'en veut
+      // sortie pleine de paquets sans preneur : le bâtiment ne traite plus rien, son entrée est bloquée aussi
+      jammed = cap > 0 && a.out.length >= cap && a.out.some(p => (p.stuck ?? 0) > STUCK_SHOW);
 
     g.fillStyle(INK, 0.15 * alpha).fillEllipse(a.x, a.y + R * 0.8, R * 2, R * 0.5);
     if (danger) g.lineStyle(5, 0xe5484d, 0.35 + 0.5 * Math.sin(now / 120) ** 2).strokeCircle(a.x, a.y, RING_OUT + 4);
-    // bord de la pastille : rouge s'il garde un paquet dont personne ne veut, orange si le quartier est gêné, blanc sinon
-    const annoyed = a.kind === 'quartier' && nuisance(w, a) > 0.01,
-      edge = stuck ? 0xe5484d : annoyed ? 0xf08c00 : WHITE;
+    // bord de la pastille : rouge si le bâtiment est saturé, orange s'il est rempli à plus des deux tiers, blanc sinon
+    const edge = f >= 1 ? 0xe5484d : f > 0.66 ? 0xf08c00 : WHITE;
     g.fillStyle(ACTOR_BASE[a.kind], alpha).fillCircle(a.x, a.y, R);
     g.lineStyle(edge === WHITE ? 3 : 5, edge, alpha).strokeCircle(a.x, a.y, R);
     building(g, a);
@@ -322,8 +335,8 @@ export class WorldView {
     if (a.kind === 'quartier' && w.urbanisme) {
       // urbanisme : ✚ vert si un réparateur est proche
       if (neighborly(w, a) > 0.01) {
-        const bx = a.x - R + 2,
-          by = a.y - R + 2;
+        const bx = a.x - R + 4,
+          by = a.y + R - 8; // en bas à gauche, sous le panneau pollution
         g.fillStyle(0x2f9e44, 1).fillCircle(bx, by, 8);
         rect(g, bx - 1.5, by - 5, 3, 10, WHITE);
         rect(g, bx - 5, by - 1.5, 10, 3, WHITE);
@@ -331,9 +344,9 @@ export class WorldView {
     }
 
     // file d'attente : une case par place, en arc autour de la pastille, de la couleur de la matière
-    const show = details && cap > 0;
+    const show = cap > 0; // les cases restent toujours visibles
     if (show) {
-      const n = cap >= 1e6 ? Math.min(24, Math.max(12, items.length)) : cap, // la décharge n'a pas de limite
+      const n = cap >= 1e6 ? Math.min(24, Math.max(12, items.length)) : room, // la décharge n'a pas de limite
         step = RING_SWEEP / n,
         gap = Math.min(0.05, step * 0.2);
       for (let i = 0; i < n; i++) {
@@ -342,7 +355,9 @@ export class WorldView {
           a1 = a0 + step - gap;
         sector(g, a.x, a.y, RING_IN, RING_OUT, a0, a1, p ? RES_COLOR[p.res] : 0xe3e3e3, alpha);
         if (p?.dirt) sector(g, a.x, a.y, RING_IN, RING_IN + 3, a0, a1, 0x5a3214, alpha); // sale : liseré brun
-        sector(g, a.x, a.y, RING_IN, RING_OUT, a0, a1, WHITE, alpha, true); // contour blanc, comme la pastille
+        // contour blanc comme la pastille ; rouge si personne de relié ne veut de ce paquet
+        const lost = !!p && (jammed || (p.stuck ?? 0) > STUCK_SHOW);
+        sector(g, a.x, a.y, RING_IN, RING_OUT, a0, a1, lost ? 0xe5484d : WHITE, alpha, lost ? 2.5 : 1.5);
       }
     }
     const labelY = a.y + R + 4;
@@ -365,8 +380,21 @@ export class WorldView {
         a.y - R,
       );
 
-    // alerte : panneau « ! » qui bat
-    if (danger || stuck) {
+    // urbanisme : panneau violet « pollution » si le quartier est gêné, en face du « ! », par-dessus les cases
+    if (a.kind === 'quartier' && w.urbanisme) {
+      if (nuisance(w, a) > 0.01) {
+        const x = a.x - R * 0.8,
+          y = a.y - R * 0.9;
+        g.fillStyle(0x8a5cc2, 1).fillTriangle(x - 12, y + 10, x + 12, y + 10, x, y - 13);
+        g.fillStyle(WHITE, 1)
+          .fillCircle(x - 4, y + 4, 3.2)
+          .fillCircle(x + 1, y + 1, 4)
+          .fillCircle(x + 5, y + 5, 2.6)
+          .fillRect(x - 4, y + 4, 9, 3.4); // nuage de fumée
+      }
+    }
+    // alerte : panneau « ! » qui bat, quand un paquet n'a personne pour le traiter (ses cases sont cerclées de rouge)
+    if (stuck) {
       const k = 1 + 0.08 * Math.sin(now / 150),
         x = a.x + R * 0.8,
         y = a.y - R * 0.9;

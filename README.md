@@ -37,8 +37,7 @@ certains indestructibles), arrivée des quartiers, prix éventuels et condition 
 - **Urbanisme** (mission 4 seulement pour l'instant ; le Réseau infini n'est pas encore équilibré avec) : dans un
   rayon de 220 px, un tri, un recycleur, un fabricant (moitié) ou une décharge (double) gênent un quartier, d'autant
   plus qu'ils sont près : par point de gêne, +50 % de déchets, et deux fois plus de chances qu'ils soient sales ou très
-  sales. Un réparateur proche, au contraire, rend ses déchets plus souvent réparables. Anneau orange autour d'un
-  quartier gêné, badge ✚ vert s'il a un réparateur voisin, zones rouges ou vertes pendant la pose. Bâtiment de soutien :
+  sales. Un réparateur proche, au contraire, rend ses déchets plus souvent réparables. Panneau violet de pollution sur un quartier gêné, badge ✚ vert s'il a un réparateur voisin, zones rouges ou vertes pendant la pose. Bâtiment de soutien :
   le bureau d'urbanisme (relié à une route) réduit la gêne de 25 % et renforce les réparateurs voisins de 25 % par
   niveau. File d'attente des bâtiments : des cases en arc autour de la pastille, de la couleur de la matière.
 - **Familles de bâtiments** : ville (quartier), traitement (tri, recycleur, fabricant, réparateur), élimination
@@ -46,8 +45,7 @@ certains indestructibles), arrivée des quartiers, prix éventuels et condition 
   réseau à tenir, à condition d'être reliés à une route).
 - **Interface (pensée pour la tablette)** : l'outil de pose se relâche après chaque pose ; un second appui sur un
   outil le relâche aussi ; la fiche de l'outil choisi s'ouvre en bas à droite (pas de survol au doigt) ; à gauche, le
-  panneau Affichage (repliable) : noms sous les outils, légende du haut, noms et stocks des bâtiments ; un cercle rouge entoure un
-  bâtiment qui garde un paquet dont personne ne veut. La mission 1 apprend l'interface dès son étape 1.
+  panneau Affichage (repliable) : noms sous les outils, légende du haut, noms des bâtiments sur le plateau ; le bord d'un bâtiment passe à l'orange au-delà des deux tiers de sa file, au rouge quand elle est pleine ; un panneau « ! » et des cases cerclées de rouge signalent un paquet dont personne ne veut. La mission 1 apprend l'interface dès son étape 1.
 - **Pannes** : 20 s de base ; −20 % par niveau du bâtiment, −25 % par niveau du meilleur atelier de maintenance.
 
 ## Commandes
