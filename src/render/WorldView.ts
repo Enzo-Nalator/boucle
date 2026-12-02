@@ -4,7 +4,7 @@ import { degrees } from '../sim/network';
 import { ACTOR_BASE, ACTOR_LABEL, GREY, GRASS, INK, RES_COLOR, ROAD } from './theme';
 import { levelPips, pointAt } from './layout';
 import { ACTOR_DEFS } from '../sim/defs';
-import { inWater, MAPS } from '../sim/maps';
+import { inWater, MAP_H, MAP_W, MAPS } from '../sim/maps';
 import { Pops } from './pops';
 import { neighborly, nuisance } from '../sim/urba';
 import { RES_NAME } from '../ui/buildings';
@@ -198,6 +198,8 @@ function plus(g: G, x: number, y: number, alpha: number) {
 export class WorldView {
   private g: G;
   private labels = new Map<number, Phaser.GameObjects.Text>();
+  /** Secondes de panne restantes, au centre du bâtiment. */
+  private timers = new Map<number, Phaser.GameObjects.Text>();
   private pops: Pops;
   constructor(private scene: Phaser.Scene) {
     this.pops = new Pops(scene);
@@ -206,18 +208,16 @@ export class WorldView {
   }
 
   private water(w: World) {
-    const g = this.g;
-    for (const r of MAPS[w.map].water) {
-      g.fillStyle(0xf2e2b0, 1).fillRoundedRect(r.x - 7, r.y - 7, r.w + 14, r.h + 14, 24); // berge
-      g.fillStyle(0x6cc4ee, 1).fillRoundedRect(r.x, r.y, r.w, r.h, 18);
-      g.lineStyle(3, WHITE, 0.55);
-      for (let y = r.y + 30; y < r.y + r.h - 10; y += 55)
-        for (let x = r.x + 18; x + 28 < r.x + r.w; x += 70) {
-          const o = ((y / 55) % 2) * 20;
-          if (x + o + 28 < r.x + r.w)
-            g.lineBetween(x + o, y, x + o + 14, y - 5).lineBetween(x + o + 14, y - 5, x + o + 28, y);
-        }
-    }
+    const g = this.g,
+      rects = MAPS[w.map].water;
+    // berges, puis l'eau, puis les vagues : des rectangles qui se touchent forment une seule étendue
+    for (const r of rects) g.fillStyle(0xf2e2b0, 1).fillRoundedRect(r.x - 7, r.y - 7, r.w + 14, r.h + 14, 24);
+    for (const r of rects) g.fillStyle(0x6cc4ee, 1).fillRoundedRect(r.x, r.y, r.w, r.h, 18);
+    g.lineStyle(3, WHITE, 0.55);
+    for (let y = 30; y < MAP_H; y += 55)
+      for (let x = 18 + ((y / 55) % 2) * 20; x < MAP_W; x += 70)
+        if (inWater(w.map, { x: x - 10, y: y - 20 }) && inWater(w.map, { x: x + 38, y: y + 10 }))
+          g.lineBetween(x, y, x + 14, y - 5).lineBetween(x + 14, y - 5, x + 28, y);
   }
 
   /** Garde-corps en bois sur les tronçons de route au-dessus de l'eau. */
@@ -282,11 +282,12 @@ export class WorldView {
       const a = w.actors.find(x => x.id === id);
       return a && { x: a.x, y: a.y - R - 6 };
     });
-    for (const [id, t] of this.labels)
-      if (!w.actors.some(a => a.id === id)) {
-        t.destroy(); // bâtiment démoli ou partie relancée
-        this.labels.delete(id);
-      }
+    for (const texts of [this.labels, this.timers])
+      for (const [id, t] of texts)
+        if (!w.actors.some(a => a.id === id)) {
+          t.destroy(); // bâtiment démoli ou partie relancée
+          texts.delete(id);
+        }
   }
 
   private label(a: Actor): Phaser.GameObjects.Text {
@@ -410,5 +411,21 @@ export class WorldView {
       .setAlpha(alpha)
       .setVisible(details);
     if (details) g.fillStyle(WHITE, 0.85 * alpha).fillRoundedRect(a.x - t.width / 2 - 5, labelY, t.width + 10, 15, 7.5);
+
+    // panne : le temps qui reste, sur une pastille sombre au centre
+    let c = this.timers.get(a.id);
+    if (off && !c) {
+      c = this.scene.add
+        .text(0, 0, '', { fontFamily: 'system-ui, sans-serif', fontSize: '13px', fontStyle: 'bold', color: '#ffffff' })
+        .setOrigin(0.5);
+      this.timers.set(a.id, c);
+    }
+    if (c) {
+      c.setVisible(off);
+      if (off) {
+        c.setText(`${Math.ceil(a.offlineUntil - time)} s`).setPosition(a.x, a.y);
+        g.fillStyle(INK, 0.85).fillRoundedRect(a.x - c.width / 2 - 6, a.y - 10, c.width + 12, 20, 10);
+      }
+    }
   }
 }

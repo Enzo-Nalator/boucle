@@ -2,6 +2,7 @@ import {
   ACTOR_DEFS,
   AMBASSADE,
   ATELIER,
+  BRIDGE_MAX,
   BUREAU,
   CATEGORY,
   type Category,
@@ -220,7 +221,7 @@ export function toolInfo(tool: Tool, money = true, urba = false): { title: strin
     case 'route':
       return {
         title: 'Tracer une route',
-        text: `Glisse entre deux bâtiments ou routes. Les routes sont à double sens et les camions choisissent leur chemin. Si une route proche peut servir, le tracé s’y branche au lieu de tout reconstruire. ${money ? `Sur l’eau : un pont, bien plus cher. Croiser une route : un carrefour (${CROSS_COST} €).` : 'Croiser une route fait un carrefour.'} Les camions ralentissent aux embranchements.`,
+        text: `Glisse entre deux bâtiments ou routes. Les routes sont à double sens et les camions choisissent leur chemin. Si une route proche peut servir, le tracé s’y branche au lieu de tout reconstruire. Sur l’eau, un pont : tout droit, sans coude, ${BRIDGE_MAX} px au plus${money ? `, et bien plus cher. Croiser une route : un carrefour (${CROSS_COST} €).` : '. Croiser une route fait un carrefour.'} Les camions ralentissent aux embranchements.`,
       };
     case 'upgrade':
       return {

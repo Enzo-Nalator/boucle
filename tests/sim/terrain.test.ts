@@ -3,7 +3,7 @@ import { DEMOLISH_REFUND, ACTOR_DEFS } from '../../src/sim/defs';
 import { applyCommand, createWorld, planRoute } from '../../src/sim/world';
 import { place, link } from '../helpers';
 
-const rich = (map: 'plaine' | 'riviere' = 'plaine') => Object.assign(createWorld(1, map), { budget: 1000 });
+const rich = (map: 'plaine' | 'riviere' | 'ilots' = 'plaine') => Object.assign(createWorld(1, map), { budget: 1000 });
 
 const at = (x: number, y: number) => ({ x, y });
 
@@ -16,6 +16,17 @@ describe('eau', () => {
     const plan = planRoute(w, at(500, 300), at(800, 300));
     expect(plan.water).toBeGreaterThanOrEqual(96);
     expect(plan.cost).toBeGreaterThan(50);
+  });
+
+  it('un pont est droit, de biais si besoin, et court : un pont trop long est refusé', () => {
+    const w = rich('ilots');
+    place(w, 'tri', 330, 250);
+    place(w, 'tri', 540, 300);
+    place(w, 'tri', 330, 90);
+    const plan = planRoute(w, at(330, 250), at(540, 300));
+    expect(plan.error).toBeNull();
+    expect(plan.pieces).toEqual([[at(330, 250), at(540, 300)]]); // tout droit, de biais
+    expect(planRoute(w, at(330, 90), at(540, 300)).error).toMatch(/Un pont est droit/);
   });
 });
 

@@ -4,6 +4,7 @@ import {
   AMBASSADE,
   ATELIER,
   BRIDGE_COST_PER_PX,
+  BRIDGE_MAX,
   BUREAU,
   DUMP_COST,
   FABRICATE_REVENUE,
@@ -23,7 +24,7 @@ export type Scenario = {
   name: string;
   hint: string;
   /** Étiquette de la carte dans le menu de la campagne. */
-  level?: 'apprentissage' | 'facile' | 'moyen' | 'difficile';
+  level?: 'apprentissage' | 'facile' | 'moyen' | 'difficile' | 'extreme';
   map: MapId;
   budget: number;
   /** Prix propres au scénario ; ceux du jeu sinon. */
@@ -900,4 +901,86 @@ export const MISSION_7: Scenario = {
   ],
 };
 
-export const CAMPAIGN: Scenario[] = [MISSION_1, MISSION_2, MISSION_3, MISSION_4, MISSION_5, MISSION_6, MISSION_7];
+// Mission 8 (extrême) : l'archipel. Cinq îlots, des ponts droits de 160 px au plus, l'urbanisme : seule l'île du centre
+// est assez loin des quartiers pour bâtir sans les gêner. Puis la tempête : quartiers, pannes, métal, plus de déchets.
+export const MISSION_8: Scenario = {
+  id: 'mission8',
+  name: 'L’archipel',
+  level: 'extreme',
+  hint: 'Cinq îlots, des ponts courts, des voisins exigeants : chaque mètre carré compte.',
+  map: 'ilots',
+  budget: 450,
+  res: ['plastique', 'verre'],
+  set: { emitRate: 0.4, urbanisme: true, repairable: 0.3, returnRepairable: 0.3 },
+  events: false,
+  actors: [
+    { kind: 'quartier', x: 180, y: 160, locked: true },
+    { kind: 'quartier', x: 1100, y: 560, locked: true },
+  ],
+  roads: [],
+  quartiers: [
+    { x: 1100, y: 160 },
+    { x: 210, y: 560 },
+  ],
+  stages: [
+    {
+      intro: [
+        {
+          title: 'Mission 8 : l’archipel',
+          text: `Cinq îlots, deux quartiers, rien d’autre. Sur l’eau, une route devient un pont : tout droit, n’importe quel angle, ${BRIDGE_MAX} px au plus. Et les quartiers ne veulent pas d’usine à côté d’eux. Où bâtir ?`,
+        },
+      ],
+      objectives: [
+        { type: 'count', what: 'recycle', amount: 25 },
+        { type: 'rate', amount: 60 },
+      ],
+    },
+    {
+      intro: [
+        {
+          title: 'Étape 2 : la tempête',
+          text: 'Nouveaux quartiers, pannes, métal, plus de déchets : l’archipel va tanguer. Tiens 4 minutes.',
+        },
+      ],
+      events: [
+        { at: 0, kind: 'quartier' },
+        { at: 60, kind: 'panne', count: 3, duration: 40 },
+        {
+          at: 120,
+          kind: 'matiere',
+          note: { title: 'Le métal', text: 'Une nouvelle matière débarque : il lui faut son recycleur, et sa place.' },
+        },
+        {
+          at: 160,
+          kind: 'emission',
+          factor: 1.5,
+          note: { title: 'Plus de déchets', text: 'Les quartiers jettent moitié plus.' },
+        },
+        {
+          at: 200,
+          kind: 'quartier',
+          note: {
+            title: 'Un quatrième quartier',
+            text: 'Il s’installe sur l’îlot du bas, à gauche. Plus que 40 secondes !',
+          },
+        },
+        { at: 210, kind: 'panne', count: 4, duration: 40 },
+      ],
+      objectives: [
+        { type: 'survive', seconds: 240 },
+        { type: 'calm', text: 'Finir sans aucun quartier gêné', bonus: true, after: 200 },
+      ],
+    },
+  ],
+};
+
+export const CAMPAIGN: Scenario[] = [
+  MISSION_1,
+  MISSION_2,
+  MISSION_3,
+  MISSION_4,
+  MISSION_5,
+  MISSION_6,
+  MISSION_7,
+  MISSION_8,
+];

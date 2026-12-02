@@ -10,6 +10,7 @@ import {
   MISSION_5,
   MISSION_6,
   MISSION_7,
+  MISSION_8,
   type Scenario,
 } from '../../src/scenarios';
 import { distToPolyline } from '../../src/sim/geo';
@@ -378,8 +379,8 @@ describe('mission 4 : la ville', () => {
   });
 });
 
-describe('missions 5 à 7 : facile, moyen, difficile', () => {
-  it('sept missions ; les quatre premières pour apprendre, puis une difficulté croissante', () => {
+describe('missions 5 à 8 : facile, moyen, difficile, extrême', () => {
+  it('huit missions ; les quatre premières pour apprendre, puis une difficulté croissante', () => {
     expect(CAMPAIGN.map(m => m.level)).toEqual([
       'apprentissage',
       'apprentissage',
@@ -388,11 +389,12 @@ describe('missions 5 à 7 : facile, moyen, difficile', () => {
       'facile',
       'moyen',
       'difficile',
+      'extreme',
     ]);
   });
 
   it('sans rien faire, chacune finit par déborder', () => {
-    for (const m of [MISSION_5, MISSION_6, MISSION_7]) {
+    for (const m of [MISSION_5, MISSION_6, MISSION_7, MISSION_8]) {
       const r = createRun(1, m);
       until(r, () => false);
       expect(r.world.over).toBe('debordement');

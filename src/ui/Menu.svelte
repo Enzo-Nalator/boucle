@@ -16,7 +16,13 @@
     CAMPAIGN.find(m => m.id === chosen) ?? CAMPAIGN.find(m => !ui.completed.includes(m.id)) ?? CAMPAIGN[0],
   );
   const number = (id: string) => CAMPAIGN.findIndex(m => m.id === id) + 1;
-  const LEVEL = { apprentissage: 'Apprentissage', facile: 'Facile', moyen: 'Moyen', difficile: 'Difficile' } as const;
+  const LEVEL = {
+    apprentissage: 'Apprentissage',
+    facile: 'Facile',
+    moyen: 'Moyen',
+    difficile: 'Difficile',
+    extreme: 'Extrême',
+  } as const;
   function play(scenario: string) {
     ui.scenario = scenario;
     onstart();
@@ -205,6 +211,10 @@
   }
   .difficile {
     background: #d62828;
+  }
+  .extreme {
+    background: #2b2f36;
+    box-shadow: 0 0 0 1.5px #d62828;
   }
   .mission[aria-pressed='true'] {
     background: #2b2f36;

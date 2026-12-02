@@ -6,6 +6,8 @@ export const ROUTE_COST_PER_PX = 0.05;
 export const ROUTE_SPEED = 120;
 /** Supplément par px de route sur l'eau (pont). */
 export const BRIDGE_COST_PER_PX = 0.4;
+/** Un pont est droit (n'importe quel angle, pas de coude sur l'eau) et ne dépasse pas cette longueur (px). */
+export const BRIDGE_MAX = 160;
 /** Carrefour (croisement de deux routes) : surcoût à la construction ; camions ralentis près des embranchements. */
 export const CROSS_COST = 10,
   CROSS_RADIUS = 28,

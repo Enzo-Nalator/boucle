@@ -7,7 +7,7 @@ partie.
 Un seul moteur ; chaque mode est un **scénario** (`src/scenarios.ts`) : carte, budget, éléments de départ (dont
 certains indestructibles), arrivée des quartiers, prix éventuels et condition de réussite.
 
-- **Réseau infini** : trois cartes (plaine, rivière, lacs), rien au départ, jusqu'au débordement ou à la faillite.
+- **Réseau infini** : quatre cartes (plaine, rivière, lacs, îlots), rien au départ, jusqu'au débordement ou à la faillite.
 - **Campagne, mission 1 (tutoriel)** : une boucle à pans coupés, un quartier qui n'émet que du plastique, un centre
   de tri déjà relié, aucun événement. Des fenêtres d'explication (le temps s'arrête) guident trois étapes
   d'objectifs : un recycleur relié qui recycle 5 déchets ; un fabricant relié qui fabrique 10 objets ; puis arrivent
@@ -27,6 +27,11 @@ certains indestructibles), arrivée des quartiers, prix éventuels et condition 
   3 minutes d'événements), « La métropole » (difficile, lacs, urbanisme : trois quartiers sans les gêner, 100 €/min, puis
   4 minutes de pannes et de nouveaux quartiers). Simulé : un joueur qui ne fait qu'améliorer perd la 7 ; doubler le tri
   et le fabricant la gagne.
+- **Mission 8 « L'archipel »** (extrême, îlots, urbanisme) : cinq îlots séparés par des bras d'eau, peu de place
+  pour bâtir loin des quartiers. Étape 1 : 25 recyclés et 60 €/min ; étape 2 : tenir 4 minutes (un quartier tout de
+  suite, 3 pannes de 40 s à 1:00, le métal à 2:00, moitié plus de déchets à 2:40, un 4e quartier à 3:20, 4 pannes à
+  3:30). Simulé : sans atelier ni améliorations, on déborde ; avec, on gagne le plus souvent.
+- **Ponts** : sur l'eau, une route va tout droit (n'importe quel angle, sans coude) sur 160 px au plus.
 - **Missions 1 et 2** : pas d'argent du tout (budget illimité et caché, aucun prix, aucun gain affiché), ni
   amélioration, ni indice de circularité (%) : ces notions arrivent en mission 3.
 - **Campagne, mission 3 (la rivière)** : l'argent entre en jeu (budget, prix, gains, entretien), présenté dès la
@@ -53,7 +58,7 @@ certains indestructibles), arrivée des quartiers, prix éventuels et condition 
 - **Interface (pensée pour la tablette)** : l'outil de pose se relâche après chaque pose ; un second appui sur un
   outil le relâche aussi ; la fiche de l'outil choisi s'ouvre en bas à droite (pas de survol au doigt) ; à gauche, le
   panneau Affichage (repliable) : noms sous les outils, légende du haut, noms des bâtiments sur le plateau ; le bord d'un bâtiment passe à l'orange au-delà des deux tiers de sa file, au rouge quand elle est pleine ; un panneau « ! » et des cases cerclées de rouge signalent un paquet dont personne ne veut. La mission 1 apprend l'interface dès son étape 1.
-- **Pannes** : 20 s de base ; −20 % par niveau du bâtiment, −25 % par niveau du meilleur atelier de maintenance.
+- **Pannes** : un bâtiment en panne est grisé, avec ses secondes restantes au centre. 20 s de base ; −20 % par niveau du bâtiment, −25 % par niveau du meilleur atelier de maintenance.
 
 ## Commandes
 
