@@ -20,6 +20,13 @@ certains indestructibles), arrivée des quartiers, prix éventuels et condition 
   30 % des déchets (un réparateur, 3 objets réparés ; la ressourcerie en repère davantage) ; étape 3 : trois événements
   datés, une fenêtre chacun (un quartier tout de suite, le métal à 1 min, deux fois plus de déchets à 2 min), tenir 3
   minutes.
+- **Menu de la campagne** : une grille de missions (numéro, nom, carte) ; la mission choisie affiche son message et
+  son bouton Jouer ; un ✓ vert marque celles réussies pendant la session (non gardé d'une session à l'autre).
+- **Missions 5 à 7** : « Le marché » (facile, plaine : compléter une boucle à qui il manque le recycleur de verre, 70 %
+  de circularité, puis un deuxième quartier), « Les deux rives » (moyen, rivière : tout bâtir pour deux quartiers, puis
+  3 minutes d'événements), « La métropole » (difficile, lacs, urbanisme : trois quartiers sans les gêner, 100 €/min, puis
+  4 minutes de pannes et de nouveaux quartiers). Simulé : un joueur qui ne fait qu'améliorer perd la 7 ; doubler le tri
+  et le fabricant la gagne.
 - **Missions 1 et 2** : pas d'argent du tout (budget illimité et caché, aucun prix, aucun gain affiché), ni
   amélioration, ni indice de circularité (%) : ces notions arrivent en mission 3.
 - **Campagne, mission 3 (la rivière)** : l'argent entre en jeu (budget, prix, gains, entretien), présenté dès la

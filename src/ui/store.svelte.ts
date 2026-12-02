@@ -16,6 +16,8 @@ export const ui = $state({
   tool: 'route' as Tool,
   /** Notions cachées par la mission en cours (outil d'amélioration, argent par minute, indice %). */
   hidden: [] as Feature[],
+  /** Missions de campagne réussies pendant la session (non gardées d'une session à l'autre). */
+  completed: [] as string[],
   /** Panneau « Affichage », à gauche : noms sous les outils, légende du haut, noms des bâtiments sur le plateau. */
   show: { names: true, details: true, buildings: true },
   /** Bâtiments constructibles dans la partie en cours ; null : tous. */

@@ -22,6 +22,8 @@ export type Scenario = {
   id: string;
   name: string;
   hint: string;
+  /** Étiquette de la carte dans le menu de la campagne. */
+  level?: 'apprentissage' | 'facile' | 'moyen' | 'difficile';
   map: MapId;
   budget: number;
   /** Prix propres au scénario ; ceux du jeu sinon. */
@@ -83,6 +85,7 @@ const LOOP: Pt[] = [
 export const MISSION_1: Scenario = {
   id: 'mission1',
   name: 'Premiers pas',
+  level: 'apprentissage',
   hint: 'Le tutoriel : une boucle, un quartier, un centre de tri. Construis ce qui manque pour boucler la boucle.',
   map: 'plaine',
   budget: Infinity, // l'argent n'existe pas encore : il arrive en mission 3
@@ -249,6 +252,7 @@ const road = (x1: number, y1: number, x2: number, y2: number, locked?: boolean) 
 export const MISSION_2: Scenario = {
   id: 'mission2',
   name: 'Trier et réparer',
+  level: 'apprentissage',
   hint: 'Ta boucle tourne déjà. Arrivent le verre, la réparation, puis l’imprévu : tiens 3 minutes.',
   map: 'plaine',
   budget: Infinity, // l'argent n'existe pas encore : il arrive en mission 3
@@ -370,6 +374,7 @@ export const MISSION_2: Scenario = {
 export const MISSION_3: Scenario = {
   id: 'mission3',
   name: 'La rivière',
+  level: 'apprentissage',
   hint: 'Un pont à construire, un réseau à nettoyer, puis la rentabilité et les pannes.',
   map: 'riviere',
   budget: 250,
@@ -565,6 +570,7 @@ export const MISSION_3: Scenario = {
 export const MISSION_4: Scenario = {
   id: 'mission4',
   name: 'La ville',
+  level: 'apprentissage',
   hint: 'Les quartiers ont des voisins : éloigne ce qui les gêne, rapproche ce qui les aide.',
   map: 'lacs',
   budget: 300,
@@ -703,4 +709,195 @@ export const MISSION_4: Scenario = {
   ],
 };
 
-export const CAMPAIGN: Scenario[] = [MISSION_1, MISSION_2, MISSION_3, MISSION_4];
+// Mission 5 (facile) : une petite boucle sur la plaine, à qui il manque un recycleur de verre ; puis un deuxième quartier.
+export const MISSION_5: Scenario = {
+  id: 'mission5',
+  name: 'Le marché',
+  level: 'facile',
+  hint: 'Une petite boucle tourne déjà, mais à moitié : complète-la, puis fais-la grandir.',
+  map: 'plaine',
+  budget: 250,
+  res: ['plastique', 'verre'],
+  set: { emitRate: 0.3 },
+  events: false,
+  actors: [
+    { kind: 'quartier', x: 200, y: 360, locked: true },
+    { kind: 'tri', x: 480, y: 360, locked: true },
+    { kind: 'recycleur', x: 720, y: 240, res: 'plastique' },
+    { kind: 'fabricant', x: 960, y: 360 },
+    { kind: 'decharge', x: 480, y: 560 },
+  ],
+  roads: [
+    road(200, 360, 480, 360),
+    road(480, 360, 720, 240),
+    road(720, 240, 960, 360),
+    road(480, 360, 960, 360),
+    road(480, 560, 480, 360),
+  ],
+  quartiers: [{ x: 260, y: 130 }],
+  stages: [
+    {
+      intro: [
+        {
+          title: 'Mission 5 : le marché',
+          text: 'Une petite boucle tourne déjà, mais le verre n’a pas de recycleur : il s’entasse au centre de tri, et ta circularité plafonne. Complète la boucle.',
+        },
+      ],
+      objectives: [
+        { type: 'build', kind: 'recycleur', res: 'verre' },
+        { type: 'index', percent: 70 },
+      ],
+    },
+    {
+      intro: [
+        {
+          title: 'Étape 2 : le marché grandit',
+          text: 'Un deuxième quartier s’installe au nord. Relie-le, et fais tourner la boucle : plus elle traite, plus elle rapporte.',
+        },
+      ],
+      events: [{ at: 0, kind: 'quartier' }],
+      objectives: [
+        { type: 'count', what: 'fabricate', amount: 40 },
+        { type: 'rate', amount: 60 },
+      ],
+    },
+  ],
+};
+
+// Mission 6 (moyen) : deux quartiers sur une rive, rien d'autre ; tout bâtir, puis tenir 3 minutes d'événements.
+export const MISSION_6: Scenario = {
+  id: 'mission6',
+  name: 'Les deux rives',
+  level: 'moyen',
+  hint: 'Deux quartiers et une rivière : bâtis toute la boucle, puis tiens bon quand tout s’accélère.',
+  map: 'riviere',
+  budget: 420,
+  res: ['plastique', 'verre'],
+  set: { emitRate: 0.25 },
+  events: false,
+  actors: [
+    { kind: 'quartier', x: 250, y: 200, locked: true },
+    { kind: 'quartier', x: 250, y: 540, locked: true },
+  ],
+  roads: [],
+  quartiers: [{ x: 1000, y: 360 }],
+  stages: [
+    {
+      intro: [
+        {
+          title: 'Mission 6 : les deux rives',
+          text: 'Deux quartiers, rien d’autre : à toi de bâtir toute la boucle, tri, recycleurs, fabricant et décharge. La rivière coupe la carte : tout sur une rive, ou un pont bien placé ? Fais vite, les quartiers se remplissent.',
+        },
+      ],
+      objectives: [
+        { type: 'count', what: 'recycle', amount: 30 },
+        { type: 'rate', amount: 80 },
+      ],
+    },
+    {
+      intro: [
+        {
+          title: 'Étape 2 : tout s’accélère',
+          text: 'Un troisième quartier arrive sur l’autre rive, puis le métal, puis encore plus de déchets. Tiens 3 minutes.',
+        },
+      ],
+      events: [
+        { at: 0, kind: 'quartier' },
+        {
+          at: 60,
+          kind: 'matiere',
+          note: { title: 'Le métal', text: 'Une nouvelle matière : il lui faut son recycleur.' },
+        },
+        {
+          at: 120,
+          kind: 'emission',
+          factor: 1.3,
+          note: { title: 'Plus de déchets', text: 'Les quartiers jettent 30 % de plus. Améliore ce qui sature.' },
+        },
+      ],
+      objectives: [{ type: 'survive', seconds: 180 }],
+    },
+  ],
+};
+
+// Mission 7 (difficile) : trois quartiers sur les lacs, urbanisme, pannes et ville qui grandit ; tenir 4 minutes.
+export const MISSION_7: Scenario = {
+  id: 'mission7',
+  name: 'La métropole',
+  level: 'difficile',
+  hint: 'Trois quartiers, des lacs, des voisins exigeants et des pannes : construis une ville qui tient.',
+  map: 'lacs',
+  budget: 450,
+  res: ['plastique', 'verre', 'metal'],
+  set: { emitRate: 0.3, urbanisme: true, repairable: 0.3, returnRepairable: 0.3 },
+  events: false,
+  actors: [
+    { kind: 'quartier', x: 120, y: 380, locked: true },
+    { kind: 'quartier', x: 630, y: 110, locked: true },
+    { kind: 'quartier', x: 1180, y: 640, locked: true },
+    { kind: 'tri', x: 850, y: 560 },
+  ],
+  roads: [
+    {
+      points: [
+        { x: 120, y: 380 },
+        { x: 750, y: 380 },
+        { x: 750, y: 470 },
+        { x: 1180, y: 470 },
+        { x: 1180, y: 640 }, // jusqu'au quartier : une impasse serait effacée au premier tracé
+      ],
+    },
+    road(850, 560, 850, 470),
+  ],
+  quartiers: [
+    { x: 330, y: 620 },
+    { x: 1180, y: 180 },
+  ],
+  stages: [
+    {
+      intro: [
+        {
+          title: 'Mission 7 : la métropole',
+          text: 'Trois quartiers, un centre de tri, et c’est tout. Bâtis une boucle qui recycle le plastique, le verre et le métal, sans gêner personne : les lacs ne laissent pas beaucoup de place.',
+        },
+      ],
+      objectives: [{ type: 'calm' }, { type: 'rate', amount: 100 }],
+    },
+    {
+      intro: [
+        {
+          title: 'Étape 2 : tenir la ville',
+          text: 'Pannes, nouveaux quartiers, plus de déchets : tout arrive en même temps. Tiens 4 minutes.',
+        },
+      ],
+      events: [
+        { at: 30, kind: 'panne', count: 2, duration: 30 },
+        {
+          at: 60,
+          kind: 'quartier',
+          note: { title: 'Un quartier de plus', text: 'Relie-le, et regarde s’il est gêné.' },
+        },
+        {
+          at: 120,
+          kind: 'emission',
+          factor: 1.3,
+          note: { title: 'Plus de déchets', text: 'Les quartiers jettent 30 % de plus.' },
+        },
+        {
+          at: 180,
+          kind: 'panne',
+          count: 4,
+          duration: 40,
+          note: { title: 'Grande panne', text: 'Quatre bâtiments d’un coup. Plus qu’une minute !' },
+        },
+        { at: 200, kind: 'quartier' },
+      ],
+      objectives: [
+        { type: 'survive', seconds: 240 },
+        { type: 'calm', text: 'Finir sans aucun quartier gêné', bonus: true, after: 200 },
+      ],
+    },
+  ],
+};
+
+export const CAMPAIGN: Scenario[] = [MISSION_1, MISSION_2, MISSION_3, MISSION_4, MISSION_5, MISSION_6, MISSION_7];

@@ -1,36 +1,14 @@
 <script lang="ts">
   import { toolInfo } from './help';
   import { toolIcon } from './icons';
-  import { tick } from 'svelte';
   import { ui } from './store.svelte';
 
   /** Fiche de l'outil en main (sur tablette, pas de survol) ; rien pour la route, l'outil par défaut. */
   const info = $derived(ui.tool === 'route' ? null : toolInfo(ui.tool, !ui.hidden.includes('money'), ui.urbanisme));
-
-  let card = $state<HTMLElement>();
-  let left = $state(0);
-  /** Au-dessus du bouton choisi, sans sortir de l'écran ; mesuré une fois la barre à jour (choix de matière…). */
-  const place = () => {
-    // l'outil pressé dans la barre (pas la matière pressée au-dessus, pour le recycleur)
-    const button = document.querySelector<HTMLElement>('nav.bar .tools button[aria-pressed="true"]'),
-      host = card?.offsetParent?.getBoundingClientRect();
-    if (!button || !host || !card) return;
-    const b = button.getBoundingClientRect(),
-      width = card.offsetWidth,
-      x = b.left + b.width / 2 - host.left - width / 2;
-    left = Math.max(8, Math.min(host.width - width - 8, x));
-  };
-  $effect(() => {
-    void ui.tool;
-    void card;
-    tick().then(place);
-  });
 </script>
 
-<svelte:window onresize={place} />
-
 {#if ui.screen === 'play' && info}
-  <aside class="card" aria-label="Outil choisi" aria-live="polite" data-no-build bind:this={card} style="left:{left}px">
+  <aside class="card" aria-label="Outil choisi" aria-live="polite" data-no-build>
     <h2>
       <svg viewBox="0 0 24 24" aria-hidden="true">{@html toolIcon(ui.tool)}</svg>
       {info.title}
@@ -43,7 +21,8 @@
 <style>
   .card {
     position: absolute;
-    bottom: calc(100% + 4px); /* au-dessus de la barre d'outils, qui la contient, et du bouton choisi */
+    right: 12px;
+    bottom: calc(100% + 4px); /* au-dessus de la barre d'outils, qui la contient, à droite : loin de ce qu'on pose */
     width: 270px;
     max-height: 45vh;
     overflow: auto;

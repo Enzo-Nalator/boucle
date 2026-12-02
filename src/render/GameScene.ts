@@ -309,6 +309,7 @@ export class GameScene extends Phaser.Scene {
       this.publish();
       if (w.over && !ui.popup && !this.notes.length) {
         ui.best = saveBest(browserStorage, s, bestKey(ui.scenario === 'infini' ? w.map : ui.scenario));
+        if (w.over === 'victoire' && !ui.completed.includes(ui.scenario)) ui.completed.push(ui.scenario);
         ui.screen = 'over';
       }
     }

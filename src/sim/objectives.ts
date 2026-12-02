@@ -3,7 +3,7 @@
  * palier sont atteints, le suivant s'ouvre ; la mission est gagnée au bout du dernier.
  */
 import { distToPolyline } from './geo';
-import { moneyPerMinute } from './metrics';
+import { circularityIndex, moneyPerMinute } from './metrics';
 import { distancesTo } from './network';
 import { URBA } from './defs';
 import { nuisance } from './urba';
@@ -20,7 +20,7 @@ export type Note = { title: string; text: string };
  * palier ; `upgrade` : avoir un bâtiment de ce type (n'importe lequel si absent) au moins au niveau `level` (2 par
  * défaut) ; `any` : l'un des objectifs de `of` ; `rate` : gagner au moins `amount` € par minute (gains moins entretien) ;
  * `atMost` : n'avoir pas plus de `count` bâtiments de ce type ; `cleared` : plus aucune route sur les points `at` ;
- * `tool` : avoir choisi cet outil dans la barre ; `calm` (urbanisme) : plus aucun quartier gêné ; `near` : avoir un
+ * `tool` : avoir choisi cet outil dans la barre ; `index` : atteindre `percent` % de circularité (dernière minute) ; `calm` (urbanisme) : plus aucun quartier gêné ; `near` : avoir un
  * bâtiment de ce type dans la zone d'un quartier. `text` remplace l'intitulé par défaut ; `done` s'affiche quand l'objectif est atteint ; `bonus` :
  * facultatif, il ne retient ni le palier ni la mission ; `after` : il n'apparaît (et ne compte) que `after` secondes
  * après l'ouverture du palier.
@@ -37,6 +37,7 @@ export type Objective = (
   | { type: 'atMost'; kind: ActorKind; count: number }
   | { type: 'cleared'; at: Pt[] }
   | { type: 'tool'; tool: string }
+  | { type: 'index'; percent: number }
   | { type: 'calm' }
   | { type: 'near'; kind: ActorKind }
 ) & { text?: string; done?: Note; bonus?: boolean; after?: number };
@@ -137,6 +138,8 @@ export const objectiveText = (o: Objective): string => {
       return `Détruire ${o.at.length} route${plural(o.at.length)} inutile${plural(o.at.length)}`;
     case 'tool':
       return 'Choisir un outil dans la barre';
+    case 'index':
+      return `Atteindre ${o.percent} % de circularité`;
     case 'calm':
       return 'Plus aucun quartier gêné';
     case 'near':
@@ -190,6 +193,8 @@ export function measure(w: World, o: Objective, start = 0, used: ReadonlySet<str
       return state(o.of.some(x => measure(w, x, start, used).done) ? 1 : 0, 1);
     case 'tool':
       return state(used.has(o.tool) ? 1 : 0, 1);
+    case 'index':
+      return state(Math.round(100 * circularityIndex(w)), o.percent, '%');
     case 'calm': {
       const qs = w.actors.filter(a => a.kind === 'quartier');
       return state(qs.filter(q => nuisance(w, q) <= 0.01).length, qs.length); // quartiers tranquilles sur le total

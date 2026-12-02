@@ -362,12 +362,13 @@ export class WorldView {
     }
     const labelY = a.y + R + 4;
 
-    // niveau : étoiles dorées en haut à droite
-    for (let i = 0; i < levelPips(a.level); i++)
-      g.fillStyle(0xf5b800, alpha)
-        .fillCircle(a.x + R - 4 - 9 * i, a.y - R + 2, 4)
-        .lineStyle(1.5, INK, alpha)
-        .strokeCircle(a.x + R - 4 - 9 * i, a.y - R + 2, 4);
+    // niveau : pastilles dorées en bas, dans le rond (elles ne cachent pas les cases de l'arc)
+    const pips = levelPips(a.level);
+    for (let i = 0; i < pips; i++) {
+      const px = a.x + (i - (pips - 1) / 2) * 9,
+        py = a.y + R - 7;
+      g.fillStyle(0xf5b800, alpha).fillCircle(px, py, 4).lineStyle(1.5, INK, alpha).strokeCircle(px, py, 4);
+    }
 
     // priorité : drapeaux bleus en haut à gauche
     for (let i = 0; i < a.priority; i++)

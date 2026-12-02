@@ -153,6 +153,18 @@ describe('objectifs', () => {
     expect(measure(w, near).done).toBe(true);
   });
 
+  it('« atteindre X % de circularité » : l’indice de la dernière minute', () => {
+    const w = createWorld(1);
+    for (let i = 0; i < 10; i++) w.log.push({ t: 0, ev: 'emit' });
+    for (let i = 0; i < 7; i++) w.log.push({ t: 0, ev: 'recycle' });
+    expect(measure(w, { type: 'index', percent: 70 })).toMatchObject({
+      text: 'Atteindre 70 % de circularité',
+      value: 70,
+      unit: '%',
+      done: true,
+    });
+  });
+
   it('mesures : gagner, construire, relier', () => {
     const w = createWorld(1);
     w.budget = 1e6;

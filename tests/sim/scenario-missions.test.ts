@@ -1,6 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import { createRun } from '../../src/modes/director';
-import { CAMPAIGN, infini, MISSION_1, MISSION_2, MISSION_3, MISSION_4, type Scenario } from '../../src/scenarios';
+import {
+  CAMPAIGN,
+  infini,
+  MISSION_1,
+  MISSION_2,
+  MISSION_3,
+  MISSION_4,
+  MISSION_5,
+  MISSION_6,
+  MISSION_7,
+  type Scenario,
+} from '../../src/scenarios';
 import { distToPolyline } from '../../src/sim/geo';
 import { neighborly, nuisance } from '../../src/sim/urba';
 import { distancesTo } from '../../src/sim/network';
@@ -138,7 +149,7 @@ describe('mission 2 : trier et réparer', () => {
   it('la boucle de la mission 1 tourne déjà ; plastique et verre ; pas encore de réparables ni d’événements', () => {
     const r = createRun(1, MISSION_2),
       w = r.world;
-    expect(CAMPAIGN).toEqual([MISSION_1, MISSION_2, MISSION_3, MISSION_4]);
+    expect(CAMPAIGN.slice(0, 4)).toEqual([MISSION_1, MISSION_2, MISSION_3, MISSION_4]);
     expect([r.hidden(), w.budget]).toEqual([['money', 'upgrade', 'rate', 'index'], Infinity]);
     expect(w.actors.map(a => a.kind)).toEqual(['quartier', 'tri', 'recycleur', 'fabricant', 'decharge']);
     const q = w.actors[0];
@@ -364,6 +375,46 @@ describe('mission 4 : la ville', () => {
     r.step([{ type: 'route', from: quartiers(w)[3], to: { x: 640, y: 380 } }]);
     until(r, () => !!w.over);
     expect(w.over).toBe('debordement');
+  });
+});
+
+describe('missions 5 à 7 : facile, moyen, difficile', () => {
+  it('sept missions ; les quatre premières pour apprendre, puis une difficulté croissante', () => {
+    expect(CAMPAIGN.map(m => m.level)).toEqual([
+      'apprentissage',
+      'apprentissage',
+      'apprentissage',
+      'apprentissage',
+      'facile',
+      'moyen',
+      'difficile',
+    ]);
+  });
+
+  it('sans rien faire, chacune finit par déborder', () => {
+    for (const m of [MISSION_5, MISSION_6, MISSION_7]) {
+      const r = createRun(1, m);
+      until(r, () => false);
+      expect(r.world.over).toBe('debordement');
+    }
+  });
+
+  it('mission 5 : un recycleur de verre, puis le nouveau quartier relié, suffisent', () => {
+    const r = createRun(1, MISSION_5),
+      w = r.world;
+    const find = (k: string, res?: string) => w.actors.find(a => a.kind === k && (!res || a.res === res))!;
+    expect(r.objectives().map(o => o.text)).toEqual([
+      'Construire un recycleur de verre',
+      'Atteindre 70 % de circularité',
+    ]);
+    r.step([{ type: 'place', kind: 'recycleur', x: 720, y: 480, res: 'verre' }]);
+    r.step([{ type: 'route', from: find('recycleur', 'verre'), to: find('tri') }]);
+    r.step([{ type: 'route', from: find('recycleur', 'verre'), to: find('fabricant') }]);
+    until(r, () => r.stage().index === 1);
+    r.step([]);
+    r.step([{ type: 'route', from: w.actors.filter(a => a.kind === 'quartier')[1], to: find('tri') }]);
+    until(r, () => !!w.over);
+    expect(w.over).toBe('victoire');
   });
 });
 
