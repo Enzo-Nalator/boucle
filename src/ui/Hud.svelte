@@ -116,22 +116,24 @@
       {/each}
       <button type="button" class="pause" aria-label="Pause" onclick={() => (ui.paused = true)}>❚❚</button>
     </div>
-    <div class="legend" data-no-build>
-      {#each ui.materials as m (m.res)}
-        <span class="chip" class:missing={!m.covered}>
-          <i style="background:{RES_CSS[m.res]}"></i>{RES_NAME[m.res]}{m.covered ? '' : ' : sans recycleur'}
-        </span>
-      {/each}
-      <span class="chip">■ déchet → ● matière → ▲ objet</span>
-      <!-- taux des déchets neufs ; pas de saleté (début du tutoriel) : rien à signaler -->
-      {#if ui.contamination > 0}<span class="chip">● sale : {pct(ui.contamination)}</span>{/if}
-      {#if ui.veryDirty > 0}
-        <span class="chip" class:missing={!ui.dumped}>
-          ✖ très sale : {pct(ui.veryDirty)}{ui.dumped ? '' : ' : sans décharge'}
-        </span>
-      {/if}
-      {#if ui.repairable > 0}<span class="chip">✚ réparable : {pct(ui.repairable)}</span>{/if}
-    </div>
+    {#if ui.show.details}
+      <div class="legend" data-no-build>
+        {#each ui.materials as m (m.res)}
+          <span class="chip" class:missing={!m.covered}>
+            <i style="background:{RES_CSS[m.res]}"></i>{RES_NAME[m.res]}{m.covered ? '' : ' : sans recycleur'}
+          </span>
+        {/each}
+        <span class="chip">■ déchet → ● matière → ▲ objet</span>
+        <!-- taux des déchets neufs ; pas de saleté (début du tutoriel) : rien à signaler -->
+        {#if ui.contamination > 0}<span class="chip">● sale : {pct(ui.contamination)}</span>{/if}
+        {#if ui.veryDirty > 0}
+          <span class="chip" class:missing={!ui.dumped}>
+            ✖ très sale : {pct(ui.veryDirty)}{ui.dumped ? '' : ' : sans décharge'}
+          </span>
+        {/if}
+        {#if ui.repairable > 0}<span class="chip">✚ réparable : {pct(ui.repairable)}</span>{/if}
+      </div>
+    {/if}
   </div>
   {#if ui.objectives.length}
     <!-- objectifs de la mission, sur le côté droit -->

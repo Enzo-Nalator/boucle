@@ -32,6 +32,10 @@ certains indestructibles), arrivée des quartiers, prix éventuels et condition 
 - **Familles de bâtiments** : ville (quartier), traitement (tri, recycleur, fabricant, réparateur), élimination
   (décharge), soutien (garage, ambassade du tri, ressourcerie, atelier de maintenance : ne traitent rien, aident le
   réseau à tenir, à condition d'être reliés à une route).
+- **Interface (pensée pour la tablette)** : l'outil de pose se relâche après chaque pose ; un second appui sur un
+  outil le relâche aussi ; la fiche de l'outil choisi s'ouvre en bas à droite (pas de survol au doigt) ; à gauche, le
+  panneau Affichage (repliable) : noms sous les outils, légende du haut, noms et stocks des bâtiments ; un cercle rouge entoure un
+  bâtiment qui garde un paquet dont personne ne veut. La mission 1 apprend l'interface dès son étape 1.
 - **Pannes** : 20 s de base ; −20 % par niveau du bâtiment, −25 % par niveau du meilleur atelier de maintenance.
 
 ## Commandes

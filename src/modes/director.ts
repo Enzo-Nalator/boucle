@@ -41,6 +41,8 @@ export type Endless = {
   notes(): Note[];
   /** Notions encore cachées par la mission. */
   hidden(): Feature[];
+  /** Le joueur a choisi cet outil dans la barre (objectifs « choisir un outil »). */
+  use(tool: string): void;
 };
 
 // Calendrier du directeur (données) : un tick toutes les TICK s, événements en cycle.
@@ -108,7 +110,8 @@ export function createRun(seed: number, scenario: Scenario): Endless {
   const stages = scenario.stages,
     reached = new Set<string>(),
     queue: Note[] = [],
-    hidden = new Set(scenario.hide ?? []);
+    hidden = new Set(scenario.hide ?? []),
+    used = new Set<string>();
   let stage = 0,
     opened = 0, // heure d'ouverture du palier en cours
     script: StageEvent[] = []; // ses événements datés pas encore arrivés
@@ -124,7 +127,7 @@ export function createRun(seed: number, scenario: Scenario): Endless {
     while (stage < stages.length) {
       stages[stage].objectives.forEach((o, i) => {
         const key = `${stage}:${i}`;
-        if (!shown(o) || reached.has(key) || !measure(world, o, opened).done) return;
+        if (!shown(o) || reached.has(key) || !measure(world, o, opened, used).done) return;
         reached.add(key);
         if (o.done) queue.push(o.done);
       });
@@ -198,7 +201,7 @@ export function createRun(seed: number, scenario: Scenario): Endless {
       const list = stages[k]?.objectives ?? [];
       return list
         .map((o, i) => {
-          const m = measure(world, o, opened);
+          const m = measure(world, o, opened, used);
           return reached.has(`${k}:${i}`) ? { ...m, value: m.target, done: true } : m;
         })
         .filter((_, i) => shown(list[i]));
@@ -206,6 +209,7 @@ export function createRun(seed: number, scenario: Scenario): Endless {
     stage: () => ({ index: Math.min(stage, stages.length - 1), count: stages.length }),
     notes: () => queue.splice(0),
     hidden: () => [...hidden],
+    use: tool => void used.add(tool),
     nextEvent() {
       if (world.over) return null;
       // un événement daté passe avant le cycle ; une simple fenêtre n'en est pas un

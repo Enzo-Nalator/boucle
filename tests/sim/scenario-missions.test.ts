@@ -56,13 +56,23 @@ describe('mission 1 : le tutoriel', () => {
         ...w.actors.flatMap(a => [...a.queue, ...a.out, ...a.returns.map(x => x.packet)]),
         ...w.trucks.flatMap(t => t.load),
       ];
-    expect(titles()).toEqual(['Bienvenue !', 'Étape 1 : un recycleur']);
+    expect(titles()).toEqual(['Bienvenue !', 'Étape 1 : la barre d’outils']);
     expect(r.stage()).toEqual({ index: 0, count: 3 });
-    expect(texts()).toEqual(['Construire un recycleur', 'Relier le recycleur à la boucle', 'Recycler 5 déchets']);
+    expect(texts()).toEqual([
+      'Choisir le recycleur dans la barre',
+      'Le poser sur la carte',
+      'Le relier à la boucle',
+      'Recycler 5 déchets',
+    ]);
 
+    r.use('place:fabricant'); // un autre outil ne compte pas
+    r.step([]);
+    expect(r.objectives()[0].done).toBe(false);
+    r.use('place:recycleur'); // la barre signale l'outil choisi
     r.step([{ type: 'place', kind: 'recycleur', x: 600, y: 400, res: 'plastique' }]);
+    expect(r.objectives()[0].done).toBe(true);
     r.step([{ type: 'route', from: find('recycleur'), to: { x: 600, y: 550 } }]);
-    expect(titles()).toEqual(['Recycleur construit', 'Recycleur relié']);
+    expect(titles()).toEqual(['Recycleur posé', 'Recycleur relié']);
     until(r, () => r.stage().index === 1);
     expect(w.totals.recycle).toBe(5);
     expect(titles()).toEqual(['Étape 2 : fabriquer des objets']);
@@ -118,7 +128,7 @@ describe('mission 1 : le tutoriel', () => {
     const r = createRun(1, MISSION_1);
     r.step([{ type: 'place', kind: 'recycleur', x: 600, y: 400, res: 'plastique' }]);
     r.step([{ type: 'demolish', id: r.world.actors.find(a => a.kind === 'recycleur')!.id }]);
-    expect(r.objectives()[0]).toMatchObject({ text: 'Construire un recycleur', done: true });
+    expect(r.objectives()[1]).toMatchObject({ text: 'Le poser sur la carte', done: true });
     expect(r.stage().index).toBe(0);
   });
 });

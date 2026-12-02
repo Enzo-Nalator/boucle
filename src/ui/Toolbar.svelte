@@ -2,7 +2,7 @@
   import { ACTOR_DEFS } from '../sim/defs';
   import type { ActorKind } from '../sim/types';
   import { RES_CSS, RES_NAME } from './buildings';
-  import { toolGroups, toolInfo } from './help';
+  import { toolGroups, toolInfo, toolLabel } from './help';
   import { toolIcon } from './icons';
   import { ui } from './store.svelte';
   import { tooltip } from './tipAction';
@@ -47,10 +47,12 @@
                 aria-label={t.label}
                 aria-describedby="boucle-tip"
                 aria-pressed={ui.tool === t.tool}
-                onclick={() => (ui.tool = t.tool)}
+                onclick={() => (ui.tool = ui.tool === t.tool ? 'route' : t.tool)}
+                class:named={ui.show.names}
                 use:tooltip={toolInfo(t.tool, money)}
               >
                 <svg viewBox="0 0 24 24" aria-hidden="true">{@html toolIcon(t.tool)}</svg>
+                {#if ui.show.names}<span class="name">{toolLabel(t.tool)}</span>{/if}
                 {#if money && t.cost !== undefined}<span class="cost">{t.cost}</span>{/if}
               </button>
             {/each}
@@ -104,6 +106,10 @@
   button {
     pointer-events: auto;
     position: relative;
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
     min-width: 52px;
     min-height: 52px;
     padding: 0;
@@ -160,5 +166,21 @@
     font:
       700 11px system-ui,
       sans-serif;
+  }
+  /* avec le nom dessous : le prix passe en haut à droite */
+  .named {
+    padding: 4px 5px 3px;
+  }
+  .named .cost {
+    top: 1px;
+    bottom: auto;
+    font-size: 10px;
+  }
+  .name {
+    margin-top: 1px;
+    font:
+      700 10px system-ui,
+      sans-serif;
+    white-space: nowrap;
   }
 </style>

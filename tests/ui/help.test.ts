@@ -12,6 +12,7 @@ import {
   actorStats,
   toolGroups,
   toolInfo,
+  toolLabel,
 } from '../../src/ui/help';
 import { MISSION_1 } from '../../src/scenarios';
 
@@ -80,6 +81,11 @@ describe('toolInfo', () => {
       expect(i.title.length).toBeGreaterThan(2);
       expect(i.text.length).toBeGreaterThan(10);
     }
+  });
+
+  it('donne à chaque outil un nom court, pour l’afficher sous son bouton', () => {
+    for (const t of ALL_TOOLS) expect(toolLabel(t).length).toBeGreaterThan(2);
+    expect([toolLabel('place:atelier'), toolLabel('delete')]).toEqual(['Maintenance', 'Effacer']);
   });
 
   it('range les outils par famille ; une mission peut limiter les bâtiments', () => {

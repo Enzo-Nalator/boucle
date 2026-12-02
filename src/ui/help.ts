@@ -18,6 +18,7 @@ import type { ActorKind } from '../sim/types';
 import { OUTAGE_FROM } from '../modes/director';
 import { MAX_LEVEL, RENOVATE_COST, UPGRADE_RATIO } from '../sim/world';
 import type { Tool } from './store.svelte';
+import { ACTOR_LABEL } from '../render/theme';
 
 const fr = (n: number): string => String(n).replace('.', ',');
 
@@ -167,6 +168,20 @@ export function toolGroups(build?: ActorKind[], without: Tool[] = []): { name: s
   }
   return groups;
 }
+
+const ACTION_LABEL: Record<Exclude<Tool, `place:${string}`>, string> = {
+  route: 'Route',
+  upgrade: 'Améliorer',
+  renovate: 'Rénover',
+  priority: 'Priorité',
+  delete: 'Effacer',
+  demolish: 'Démolir',
+};
+/** Nom court d'un outil, sous son bouton : celui du bâtiment sur le plateau, ou de l'action. */
+export const toolLabel = (tool: Tool): string =>
+  tool.startsWith('place:')
+    ? ACTOR_LABEL[tool.slice('place:'.length) as ActorKind]
+    : ACTION_LABEL[tool as keyof typeof ACTION_LABEL];
 
 /** Titre et texte de l’infobulle d’un outil de la barre d’actions ; `money` faux : sans un mot d'argent. */
 export function toolInfo(tool: Tool, money = true): { title: string; text: string } {

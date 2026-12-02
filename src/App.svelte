@@ -8,6 +8,8 @@
   import Note from './ui/Note.svelte';
   import Pause from './ui/Pause.svelte';
   import { START_EVENT, ui } from './ui/store.svelte';
+  import Toggles from './ui/Toggles.svelte';
+  import ToolCard from './ui/ToolCard.svelte';
   import Toolbar from './ui/Toolbar.svelte';
   import Tooltip from './ui/Tooltip.svelte';
 
@@ -24,7 +26,9 @@
 <div class="overlay" class:playing={ui.screen === 'play'}>
   <div class="game" inert={ui.paused || !!ui.popup}>
     <Hud />
+    <Toggles />
     <Toolbar />
+    <ToolCard />
     <Tooltip />
   </div>
   <Note />

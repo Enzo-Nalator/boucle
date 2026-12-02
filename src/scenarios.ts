@@ -118,32 +118,35 @@ export const MISSION_1: Scenario = {
   quartiers: [],
   stages: [
     {
+      // l'étape 1 apprend aussi l'interface : la barre, la fiche de l'outil, la pose, la route, les interrupteurs
       intro: [
         {
           title: 'Bienvenue !',
-          text: 'Voici une boucle : une route fermée où roulent les camions. Le quartier, à gauche, produit des déchets de plastique. Les camions les emportent tout seuls, par la route, jusqu’au centre de tri, en haut.',
+          text: 'Voici une boucle : une route fermée où roulent les camions. Le quartier, à gauche, jette des déchets de plastique ; les camions les emportent tout seuls jusqu’au centre de tri, en haut. Tes objectifs sont à droite ; le temps et la pause, en haut.',
         },
         {
-          title: 'Étape 1 : un recycleur',
-          text: 'Le tri n’a personne à qui donner ce qu’il trie : il va se remplir, puis le quartier débordera. Il manque un recycleur, qui transforme le plastique trié en matière recyclée. Choisis-le dans la barre du bas et clique sur la carte pour le poser. Puis relie-le à la boucle : prends l’outil route (premier bouton de la barre) et glisse du recycleur jusqu’à la route.',
+          title: 'Étape 1 : la barre d’outils',
+          text: 'Tout se construit depuis la barre du bas, rangée par familles. Touche un bouton : sa fiche s’ouvre en bas à droite, et un second appui le relâche. Le tri n’a personne à qui donner ce qu’il trie : commence par le recycleur, qui transforme le plastique trié en matière recyclée.',
         },
       ],
       objectives: [
+        { type: 'tool', tool: 'place:recycleur', text: 'Choisir le recycleur dans la barre' },
         {
           type: 'build',
           kind: 'recycleur',
+          text: 'Le poser sur la carte',
           done: {
-            title: 'Recycleur construit',
-            text: 'Il transforme chaque déchet de plastique en matière recyclée. Mais les camions ne le servent que s’il est relié à la route.',
+            title: 'Recycleur posé',
+            text: 'Après chaque pose, l’outil se relâche : touche à nouveau son bouton pour en poser un autre. Mais les camions ne servent que les bâtiments reliés : avec l’outil route, le premier bouton, glisse du recycleur jusqu’à la boucle.',
           },
         },
         {
           type: 'link',
           kinds: ['recycleur'],
-          text: 'Relier le recycleur à la boucle',
+          text: 'Le relier à la boucle',
           done: {
             title: 'Recycleur relié',
-            text: 'Les camions lui apportent maintenant le plastique trié. Laisse tourner le temps de recycler 5 déchets : le panneau de droite suit ta progression.',
+            text: 'Les camions lui apportent le plastique trié. Sous chaque bâtiment, des cases montrent ce qu’il stocke ; un cercle rouge signale qu’il garde un paquet dont personne ne veut. Le panneau Affichage, à gauche, montre ou cache les noms des outils, la légende du haut, et les noms et stocks des bâtiments. Laisse tourner le temps de recycler 5 déchets.',
           },
         },
         { type: 'count', what: 'recycle', amount: 5 },

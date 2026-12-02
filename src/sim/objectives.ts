@@ -17,7 +17,8 @@ export type Note = { title: string; text: string };
  * `amount` paquets depuis le début, de cette matière si `res` ; `survive` : tenir `seconds` depuis l'ouverture du
  * palier ; `upgrade` : avoir un bâtiment de ce type (n'importe lequel si absent) au moins au niveau `level` (2 par
  * défaut) ; `any` : l'un des objectifs de `of` ; `rate` : gagner au moins `amount` € par minute (gains moins entretien) ;
- * `atMost` : n'avoir pas plus de `count` bâtiments de ce type ; `cleared` : plus aucune route sur les points `at`. `text` remplace l'intitulé par défaut ; `done` s'affiche quand l'objectif est atteint ; `bonus` :
+ * `atMost` : n'avoir pas plus de `count` bâtiments de ce type ; `cleared` : plus aucune route sur les points `at` ;
+ * `tool` : avoir choisi cet outil dans la barre. `text` remplace l'intitulé par défaut ; `done` s'affiche quand l'objectif est atteint ; `bonus` :
  * facultatif, il ne retient ni le palier ni la mission ; `after` : il n'apparaît (et ne compte) que `after` secondes
  * après l'ouverture du palier.
  */
@@ -32,6 +33,7 @@ export type Objective = (
   | { type: 'rate'; amount: number }
   | { type: 'atMost'; kind: ActorKind; count: number }
   | { type: 'cleared'; at: Pt[] }
+  | { type: 'tool'; tool: string }
 ) & { text?: string; done?: Note; bonus?: boolean; after?: number };
 
 /**
@@ -127,6 +129,8 @@ export const objectiveText = (o: Objective): string => {
       return o.count === 1 ? `N’avoir qu’${NAME[o.kind]}` : `N’avoir pas plus de ${o.count} × ${NAME[o.kind]}`;
     case 'cleared':
       return `Détruire ${o.at.length} route${plural(o.at.length)} inutile${plural(o.at.length)}`;
+    case 'tool':
+      return 'Choisir un outil dans la barre';
     case 'any':
       return o.of.map(objectiveText).join(' ou ');
     case 'survive':
@@ -138,8 +142,8 @@ export const objectiveText = (o: Objective): string => {
 const linked = (w: World, id: number): boolean =>
   w.actors.some(q => q.kind === 'quartier' && distancesTo(w, id).has(q.id));
 
-/** Où en est le joueur ; `start` : heure d'ouverture du palier. */
-export function measure(w: World, o: Objective, start = 0): ObjectiveState {
+/** Où en est le joueur ; `start` : heure d'ouverture du palier ; `used` : outils déjà choisis dans la barre. */
+export function measure(w: World, o: Objective, start = 0, used: ReadonlySet<string> = new Set()): ObjectiveState {
   const state = (value: number, target: number, unit = '') => ({
     text: objectiveText(o),
     value: Math.max(0, Math.min(value, target)),
@@ -173,6 +177,8 @@ export function measure(w: World, o: Objective, start = 0): ObjectiveState {
     case 'cleared':
       return state(o.at.filter(p => !w.routes.some(r => distToPolyline(p, r.points) < 12)).length, o.at.length);
     case 'any': // atteint ou pas : les choix n'ont pas la même mesure
-      return state(o.of.some(x => measure(w, x, start).done) ? 1 : 0, 1);
+      return state(o.of.some(x => measure(w, x, start, used).done) ? 1 : 0, 1);
+    case 'tool':
+      return state(used.has(o.tool) ? 1 : 0, 1);
   }
 }

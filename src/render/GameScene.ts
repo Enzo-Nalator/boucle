@@ -5,7 +5,7 @@ import { DT } from '../sim/defs';
 import { circularityCounts, moneyPerMinute } from '../sim/metrics';
 import { dirtFactor, repairChance } from '../sim/step';
 import { RES_NAME } from '../ui/buildings';
-import type { ActorKind, Command, Pt } from '../sim/types';
+import type { Command, Pt } from '../sim/types';
 import type { Note } from '../sim/objectives';
 import { bestKey, browserStorage, saveBest } from '../ui/best';
 import { planRoute, refusal } from '../sim/world';
@@ -35,6 +35,8 @@ export class GameScene extends Phaser.Scene {
   /** Position de la souris sur le plateau ; null hors du plateau (ou au doigt, qui ne survole pas). */
   private hover: Pt | null = null;
   private acc = 0;
+  /** Dernier outil signalé à la partie. */
+  private tool = '';
   private sync = 0;
 
   constructor() {
@@ -68,7 +70,10 @@ export class GameScene extends Phaser.Scene {
         return;
       }
       const c = tapCommand(ui.tool, p, w, ui.pick);
-      if (this.submit(c) && c?.type === 'place') ui.pick = null; // posé : on repasse à la matière qui manque
+      if (this.submit(c) && c?.type === 'place') {
+        ui.pick = null; // on repasse à la matière qui manque
+        ui.tool = 'route'; // l'outil se relâche : un appui de trop ne pose rien (tablette)
+      }
     });
     this.input.on('pointermove', (p: Phaser.Input.Pointer) => {
       this.hover = p.wasTouch ? null : { x: p.x, y: p.y };
@@ -93,9 +98,9 @@ export class GameScene extends Phaser.Scene {
   startGame(): void {
     const s = scenario();
     this.endless = createRun(Date.now() >>> 0, s);
+    ui.tool = 'route'; // nouvelle partie : aucun outil de pose en main
+    this.tool = '';
     ui.build = s.build ?? null;
-    if (ui.tool.startsWith('place:') && ui.build && !ui.build.includes(ui.tool.slice('place:'.length) as ActorKind))
-      ui.tool = 'route';
     this.pending = [];
     this.acc = 0;
     this.sync = 0;
@@ -115,7 +120,6 @@ export class GameScene extends Phaser.Scene {
     ui.objectives = this.endless.objectives();
     ui.stage = this.endless.stage();
     ui.hidden = this.endless.hidden();
-    if (ui.hidden.includes('upgrade') && ui.tool === 'upgrade') ui.tool = 'route';
     ui.popup = null;
     this.notes = [];
     ui.screen = 'play';
@@ -258,10 +262,11 @@ export class GameScene extends Phaser.Scene {
       this.pending = [];
       this.acc -= DT;
     }
+    if (ui.tool !== this.tool) e.use((this.tool = ui.tool));
     // campagne : les fenêtres d'explication s'ouvrent l'une après l'autre
     this.notes.push(...e.notes());
     if (ui.screen === 'play' && !ui.popup && this.notes.length) ui.popup = this.notes.shift()!;
-    this.view.draw(w, !ui.hidden.includes('money'));
+    this.view.draw(w, { money: !ui.hidden.includes('money'), buildings: ui.show.buildings });
 
     if (this.drag && this.verdict('move', this.drag.info.pointerId) === 'cancel') this.drag = null; // outil changé ou partie finie
     this.drawPreview();

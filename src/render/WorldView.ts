@@ -229,8 +229,8 @@ export class WorldView {
       }
   }
 
-  /** `money` faux : pas de « +4 € » au-dessus des bâtiments. */
-  draw(w: World, money = true): void {
+  /** `money` faux : pas de « +4 € » au-dessus des bâtiments ; `buildings` faux : ni cases ni nom sous eux. */
+  draw(w: World, { money = true, buildings = true } = {}): void {
     const g = this.g;
     g.clear();
     this.water(w);
@@ -240,7 +240,7 @@ export class WorldView {
     for (const t of w.trucks) truck(g, byId.get(t.road)!, t.d, t.dir, t.load);
     const deg = degrees(w);
     for (const j of w.junctions) if ((deg.get(j.id) ?? 0) >= 3) this.crossing(j);
-    for (const a of w.actors) this.actor(a, w.time);
+    for (const a of w.actors) this.actor(a, w.time, buildings);
     this.pops.draw(money ? w.cash : [], w.time, id => {
       const a = w.actors.find(x => x.id === id);
       return a && { x: a.x, y: a.y - R - 6 };
@@ -271,7 +271,7 @@ export class WorldView {
     return t;
   }
 
-  private actor(a: Actor, time: number) {
+  private actor(a: Actor, time: number, details: boolean) {
     const g = this.g,
       off = a.offlineUntil > time,
       alpha = off ? 0.35 : 1,
@@ -279,6 +279,8 @@ export class WorldView {
     const cap = ACTOR_DEFS[a.kind].capacity;
     const f = Math.min(1, (a.kind === 'quartier' ? a.queue.length : Math.max(a.queue.length, a.out.length)) / cap);
     const danger = a.kind === 'quartier' && f >= 0.8;
+    const items = [...a.queue, ...a.out],
+      stuck = items.some(p => (p.stuck ?? 0) > STUCK_SHOW); // personne de relié n'en veut
 
     g.fillStyle(INK, 0.15 * alpha).fillEllipse(a.x, a.y + R * 0.8, R * 2, R * 0.5);
     if (danger) g.lineStyle(5, 0xe5484d, 0.35 + 0.5 * Math.sin(now / 120) ** 2).strokeCircle(a.x, a.y, R + 6);
@@ -286,10 +288,11 @@ export class WorldView {
     g.lineStyle(3, WHITE, alpha).strokeCircle(a.x, a.y, R);
     building(g, a);
     if (off) g.fillStyle(WHITE, 0.55).fillCircle(a.x, a.y, R);
+    // cercle rouge : il manque le bâtiment qui prendrait ce qu'il garde (visible même sans les cases)
+    if (stuck) g.lineStyle(4, 0xe5484d, 0.9).strokeCircle(a.x, a.y, R + 5);
 
     // stock : une case par place de la file, colorée par matière (carré = déchet, rond = matière, triangle = objet)
-    const items = [...a.queue, ...a.out],
-      n = Math.min(cap, 12),
+    const n = details ? Math.min(cap, 12) : 0,
       rows = Math.ceil(n / COLS), // un garage ne stocke rien : pas de cases
       by = a.y + R + 4,
       x0 = a.x - (COLS * STEP - 2) / 2;
@@ -309,8 +312,7 @@ export class WorldView {
       mark(g, p, cx, cy, alpha);
       if ((p.stuck ?? 0) > STUCK_SHOW) g.lineStyle(2, 0xe5484d, alpha).strokeRect(cx - 5.2, cy - 5.2, 10.4, 10.4);
     }
-    const stuck = items.some(p => (p.stuck ?? 0) > STUCK_SHOW);
-    const labelY = by + rows * STEP + 3;
+    const labelY = n ? by + rows * STEP + 3 : by - 2;
 
     // niveau : étoiles dorées en haut à droite
     for (let i = 0; i < levelPips(a.level); i++)
@@ -343,7 +345,8 @@ export class WorldView {
 
     const t = this.label(a)
       .setPosition(a.x, labelY + 7.5)
-      .setAlpha(alpha);
-    g.fillStyle(WHITE, 0.85 * alpha).fillRoundedRect(a.x - t.width / 2 - 5, labelY, t.width + 10, 15, 7.5);
+      .setAlpha(alpha)
+      .setVisible(details);
+    if (details) g.fillStyle(WHITE, 0.85 * alpha).fillRoundedRect(a.x - t.width / 2 - 5, labelY, t.width + 10, 15, 7.5);
   }
 }
