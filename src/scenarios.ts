@@ -1,6 +1,21 @@
 /** Un scénario n'est que des données : le moteur et les règles sont les mêmes partout. */
+import {
+  ACTOR_DEFS,
+  AMBASSADE,
+  ATELIER,
+  BRIDGE_COST_PER_PX,
+  DUMP_COST,
+  FABRICATE_REVENUE,
+  OUTAGE,
+  RECYCLE_REVENUE,
+  REPAIR_REVENUE,
+  ROUTE_COST_PER_PX,
+} from './sim/defs';
 import { MAPS, type MapId } from './sim/maps';
-import type { ActorKind, Prices, Pt, Res, World } from './sim/types';
+import type { Feature, Stage } from './sim/objectives';
+import { UPGRADE_RATIO } from './sim/value';
+import { MAX_LEVEL } from './sim/world';
+import type { ActorKind, Prices, Pt, Res, Settings } from './sim/types';
 
 export type Scenario = {
   id: string;
@@ -15,8 +30,24 @@ export type Scenario = {
   roads: { points: Pt[]; locked?: boolean }[];
   /** Arrivée des quartiers : au hasard (le premier dès le départ), ou aux emplacements donnés, dans l'ordre. */
   quartiers: 'random' | Pt[];
-  /** Condition de réussite ; null : on joue jusqu'à la défaite. */
-  goal: null | ((w: World) => boolean);
+  /** Matières en jeu au départ (plastique et verre sinon). */
+  res?: Res[];
+  /**
+   * Réglages de départ, ceux du jeu sinon : saleté des déchets neufs (10 % sales, 3,3 % très sales) et des objets
+   * rendus (propres), déchets émis par seconde et par quartier (0,5), déchets réparables (oui).
+   */
+  set?: Settings;
+  /** Bâtiments que le joueur peut construire ; tous si absent. */
+  build?: ActorKind[];
+  /**
+   * Notions cachées au départ (un palier peut les montrer) : l'argent, l'outil d'amélioration, l'argent par minute,
+   * l'indice %. Sans argent, mettre aussi `budget: Infinity` : rien ne se paie.
+   */
+  hide?: Feature[];
+  /** false : pas de cycle d'événements (quartiers, matières, saleté, émission, pannes). */
+  events?: boolean;
+  /** Paliers d'objectifs, dans l'ordre ; aucun : on joue jusqu'à la défaite. */
+  stages: Stage[];
 };
 
 /** Réseau infini : rien au départ, aucune condition de réussite. */
@@ -29,43 +60,499 @@ export const infini = (map: MapId): Scenario => ({
   actors: [],
   roads: [],
   quartiers: 'random',
-  goal: null,
+  stages: [],
 });
 
-// Mission 1, d'après le scénario d'`autman` : positions reprises de sa grille (cases de 80 px).
-const at = (c: number, r: number): Pt => ({ x: (c + 0.5) * 80, y: 140 + r * 80 });
-const line = (...cells: [number, number][]) => ({ points: cells.map(([c, r]) => at(c, r)) });
-const loop = (...cells: [number, number][]) => ({ ...line(...cells), locked: true });
+// Mission 1 : le tutoriel. Une boucle à pans coupés (routes à 45°), un quartier qui n'émet que du plastique propre, un
+// centre de tri déjà relié ; pas d'événements. Étape 1 : un recycleur relié, qui recycle ; étape 2 : un fabricant relié,
+// qui fabrique ; étape 3 : la saleté arrive, au joueur de trouver où mettre les très sales ; une ambassade du tri
+// présente les bâtiments de soutien.
+const LOOP: Pt[] = [
+  { x: 380, y: 250 },
+  { x: 820, y: 250 },
+  { x: 900, y: 330 },
+  { x: 900, y: 470 },
+  { x: 820, y: 550 },
+  { x: 380, y: 550 },
+  { x: 300, y: 470 },
+  { x: 300, y: 330 },
+  { x: 380, y: 250 },
+];
 
 export const MISSION_1: Scenario = {
   id: 'mission1',
-  name: 'La boucle à redresser',
-  hint: 'Une route en boucle et une base incomplète : à toi de la compléter et de l’agrandir.',
+  name: 'Premiers pas',
+  hint: 'Le tutoriel : une boucle, un quartier, un centre de tri. Construis ce qui manque pour boucler la boucle.',
   map: 'plaine',
-  budget: 400,
+  budget: Infinity, // l'argent n'existe pas encore : il arrive en mission 3
+  res: ['plastique'],
+  // propre, sans réparables (ils viendront avec la mission 2), un déchet toutes les 4 s : le temps de lire et construire
+  set: { contamination: 0, veryDirty: 0, emitRate: 0.25, repairable: 0, returnRepairable: 0 },
+  // seulement ce qui sert : le tri est offert, le réparateur et le garage viendront plus tard
+  build: ['recycleur', 'fabricant', 'decharge', 'ambassade'],
+  hide: ['money', 'upgrade', 'rate', 'index'], // présentés en mission 3
+  events: false,
   actors: [
-    { kind: 'quartier', ...at(1, 3) },
-    { kind: 'tri', ...at(4, 0) },
-    { kind: 'recycleur', res: 'plastique', ...at(7, 2) },
-    { kind: 'fabricant', ...at(14, 1) },
-    { kind: 'decharge', ...at(7, 6) },
+    { kind: 'quartier', x: 160, y: 400, locked: true },
+    { kind: 'tri', x: 600, y: 140, locked: true },
   ],
   roads: [
-    // la boucle principale, indestructible
-    loop([2, 1], [13, 1]),
-    loop([13, 1], [13, 5]),
-    loop([13, 5], [2, 5]),
-    loop([2, 5], [2, 1]),
-    line([4, 1], [4, 5]), // traverse
-    line([1, 3], [2, 3]),
-    line([4, 0], [4, 1]),
-    line([7, 2], [7, 1]),
-    line([14, 1], [13, 1]),
-    line([7, 6], [7, 5]),
+    // la boucle en deux moitiés : un tracé qui revient sur son départ ne serait pas posé
+    { points: LOOP.slice(0, 5), locked: true },
+    { points: LOOP.slice(4), locked: true },
+    {
+      points: [
+        { x: 160, y: 400 },
+        { x: 300, y: 400 },
+      ],
+      locked: true,
+    },
+    {
+      points: [
+        { x: 600, y: 140 },
+        { x: 600, y: 250 },
+      ],
+      locked: true,
+    },
   ],
-  quartiers: [at(15, 2), at(6, 3), at(0, 6), at(10, 3), at(15, 5), at(0, 0)],
-  // à définir avec l'équipe
-  goal: null,
+  quartiers: [],
+  stages: [
+    {
+      intro: [
+        {
+          title: 'Bienvenue !',
+          text: 'Voici une boucle : une route fermée où roulent les camions. Le quartier, à gauche, produit des déchets de plastique. Les camions les emportent tout seuls, par la route, jusqu’au centre de tri, en haut.',
+        },
+        {
+          title: 'Étape 1 : un recycleur',
+          text: 'Le tri n’a personne à qui donner ce qu’il trie : il va se remplir, puis le quartier débordera. Il manque un recycleur, qui transforme le plastique trié en matière recyclée. Choisis-le dans la barre du bas et clique sur la carte pour le poser. Puis relie-le à la boucle : prends l’outil route (premier bouton de la barre) et glisse du recycleur jusqu’à la route.',
+        },
+      ],
+      objectives: [
+        {
+          type: 'build',
+          kind: 'recycleur',
+          done: {
+            title: 'Recycleur construit',
+            text: 'Il transforme chaque déchet de plastique en matière recyclée. Mais les camions ne le servent que s’il est relié à la route.',
+          },
+        },
+        {
+          type: 'link',
+          kinds: ['recycleur'],
+          text: 'Relier le recycleur à la boucle',
+          done: {
+            title: 'Recycleur relié',
+            text: 'Les camions lui apportent maintenant le plastique trié. Laisse tourner le temps de recycler 5 déchets : le panneau de droite suit ta progression.',
+          },
+        },
+        { type: 'count', what: 'recycle', amount: 5 },
+      ],
+    },
+    {
+      intro: [
+        {
+          title: 'Étape 2 : fabriquer des objets',
+          text: 'La matière recyclée s’entasse dans le recycleur. Elle doit redevenir des objets neufs, qui repartent au quartier : c’est ce qui referme la boucle. Pose un fabricant, puis relie-le à la boucle avec l’outil route.',
+        },
+      ],
+      objectives: [
+        {
+          type: 'build',
+          kind: 'fabricant',
+          text: 'Placer un fabricant',
+          done: {
+            title: 'Fabricant posé',
+            text: 'Il transforme la matière recyclée en objets neufs, et les renvoie aux quartiers.',
+          },
+        },
+        {
+          type: 'link',
+          kinds: ['fabricant'],
+          text: 'Relier le fabricant à la boucle',
+          done: {
+            title: 'La boucle est bouclée !',
+            text: 'Les camions vont maintenant partout d’eux-mêmes : les déchets du quartier au tri, le plastique trié au recycleur, la matière au fabricant, et les objets neufs reviennent au quartier. Laisse-la tourner le temps de fabriquer 10 objets.',
+          },
+        },
+        { type: 'count', what: 'fabricate', amount: 10 },
+      ],
+    },
+    {
+      // la saleté arrive, pour le neuf comme pour les objets rendus ; au plus 20 s sans sale, ni sans très sale
+      set: { contamination: 0.3, veryDirty: 0.1, returnDirty: 0.3, returnVeryDirty: 0.1, dirtEvery: 20 },
+      intro: [
+        {
+          title: 'Étape 3 : les déchets sales',
+          text: `Le quartier jette maintenant aussi des déchets sales (●) et très sales (✖). Les sales passent par le centre de tri, qui les lave : propres, ils se recyclent comme les autres. Les très sales, eux, ne peuvent pas être traités : ni le tri ni le recycleur n’en veulent. Leur seule place est à la décharge. Tant qu’ils n’ont nulle part où aller, ils s’entassent dans le quartier.`,
+        },
+      ],
+      events: [
+        {
+          at: 30,
+          note: {
+            title: 'Les bâtiments de soutien',
+            text: 'Certains bâtiments ne traitent aucun déchet : ce sont les bâtiments de soutien, rangés à part dans la barre du bas. Ils aident le réseau à tenir. L’ambassade du tri en est un : ses ambassadeurs apprennent aux habitants à bien jeter, et les quartiers jettent moins de déchets sales et très sales. Comme tout bâtiment de soutien, elle n’agit que reliée à la route. Construis-en une et relie-la.',
+          },
+        },
+      ],
+      objectives: [
+        {
+          type: 'count',
+          what: 'dump',
+          amount: 1,
+          done: {
+            title: 'Très sale à la décharge',
+            text: 'La décharge ne recycle rien : elle enterre. Chaque très sale qui y finit est une matière perdue pour la boucle.',
+          },
+        },
+        {
+          type: 'count',
+          what: 'clean',
+          amount: 3,
+          done: {
+            title: 'Déchets lavés',
+            text: 'Le centre de tri a lavé ces déchets sales : une fois propres, ils se recyclent comme les autres.',
+          },
+        },
+        {
+          type: 'link',
+          kinds: ['ambassade'],
+          text: 'Construire une ambassade du tri et la relier',
+          after: 30, // avec sa fenêtre
+          done: {
+            title: 'Ambassade ouverte',
+            text: `Les quartiers jettent maintenant ${AMBASSADE.cut * 100} % de déchets sales et très sales en moins : la barre du haut affiche les taux réels. Elle ne traite rien elle-même : elle évite simplement des déchets à la décharge.`,
+          },
+        },
+      ],
+    },
+  ],
 };
 
-export const CAMPAIGN: Scenario[] = [MISSION_1];
+const road = (x1: number, y1: number, x2: number, y2: number, locked?: boolean) => ({
+  points: [
+    { x: x1, y: y1 },
+    { x: x2, y: y2 },
+  ],
+  locked,
+});
+
+// Mission 2 : la boucle de la fin de la mission 1 tourne déjà (plastique, un peu de saleté, une décharge). Étape 1 : le
+// verre, et son recycleur ; étape 2 : les réparables et le réparateur ; étape 3 : trois événements datés (un quartier
+// tout de suite, le métal à 1 min, deux fois plus de déchets à 2 min), et il faut tenir 3 minutes. Simulé : qui relie
+// le quartier et pose un recycleur de métal gagne ; sans recycleur de métal, on perd le plus souvent.
+export const MISSION_2: Scenario = {
+  id: 'mission2',
+  name: 'Trier et réparer',
+  hint: 'Ta boucle tourne déjà. Arrivent le verre, la réparation, puis l’imprévu : tiens 3 minutes.',
+  map: 'plaine',
+  budget: Infinity, // l'argent n'existe pas encore : il arrive en mission 3
+  res: ['plastique', 'verre'],
+  set: { emitRate: 0.3, repairable: 0, returnRepairable: 0 }, // saleté du jeu : 10 % de sales, 3 % de très sales
+  build: ['tri', 'recycleur', 'fabricant', 'reparateur', 'decharge', 'ambassade', 'ressourcerie'],
+  hide: ['money', 'upgrade', 'rate', 'index'], // présentés en mission 3
+  events: false, // seulement ceux, datés, de l'étape 3
+  actors: [
+    { kind: 'quartier', x: 160, y: 400, locked: true },
+    { kind: 'tri', x: 600, y: 140, locked: true },
+    { kind: 'recycleur', x: 480, y: 400, res: 'plastique' },
+    { kind: 'fabricant', x: 720, y: 400 },
+    { kind: 'decharge', x: 760, y: 140 },
+  ],
+  roads: [
+    { points: LOOP.slice(0, 5), locked: true },
+    { points: LOOP.slice(4), locked: true },
+    road(160, 400, 300, 400, true),
+    road(600, 140, 600, 250, true),
+    road(480, 400, 480, 550),
+    road(720, 400, 720, 550),
+    road(760, 140, 760, 250),
+  ],
+  quartiers: [{ x: 1060, y: 400 }], // le quartier de l'étape 3, à droite de la boucle
+  stages: [
+    {
+      intro: [
+        {
+          title: 'Mission 2 : trier et réparer',
+          text: 'Ta boucle de la mission 1 tourne déjà : le quartier, le centre de tri, un recycleur de plastique, un fabricant et une décharge. Cette fois, tout ne va pas rester aussi calme.',
+        },
+        {
+          title: 'Étape 1 : le verre',
+          text: 'Le quartier jette maintenant aussi du verre (en vert). Le centre de tri sépare les matières, mais un recycleur ne traite qu’une seule matière : sans recycleur de verre, le verre trié s’entasse dans le tri, qui finit par bloquer. Choisis le recycleur, puis « Verre » au-dessus de la barre, pose-le et relie-le à la boucle.',
+        },
+      ],
+      objectives: [
+        {
+          type: 'build',
+          kind: 'recycleur',
+          res: 'verre',
+          done: {
+            title: 'Recycleur de verre construit',
+            text: 'Le tri lui enverra tout le verre, et le plastique continue chez l’autre recycleur. Le tri se trompe parfois de recycleur : le paquet refusé est perdu.',
+          },
+        },
+        { type: 'count', what: 'recycle', res: 'verre', amount: 5 },
+      ],
+    },
+    {
+      // 30 % de réparables, objets rendus compris : la ressourcerie a de quoi faire
+      set: { repairable: 0.3, returnRepairable: 0.3 },
+      intro: [
+        {
+          title: 'Étape 2 : réparer plutôt que recycler',
+          text: `Certains déchets sont encore en bon état : ils portent une croix (✚). Le réparateur les remet à neuf et les renvoie tout droit au quartier, sans passer par le recycleur ni le fabricant. Il fait d’un coup le travail d’un recycleur et d’un fabricant, et un objet réparé dure deux fois plus longtemps avant de redevenir un déchet. Pose un réparateur et relie-le à la boucle.`,
+        },
+      ],
+      objectives: [
+        {
+          type: 'build',
+          kind: 'reparateur',
+          done: {
+            title: 'Réparateur construit',
+            text: 'Le tri lui envoie d’abord les déchets réparables. Il est lent : quand il est plein, le surplus continue vers le recycleur, rien n’est perdu. Pour lui trouver plus de travail, la ressourcerie, un bâtiment de soutien, repère davantage de déchets réparables.',
+          },
+        },
+        { type: 'count', what: 'repair', amount: 3 },
+      ],
+    },
+    {
+      intro: [
+        {
+          title: 'Étape 3 : l’imprévu',
+          text: 'Jusqu’ici, rien ne bougeait. Maintenant, des événements arrivent : la bulle en haut de l’écran annonce le prochain, avec son compte à rebours. Tiens 3 minutes sans laisser déborder un quartier. Premier événement, tout de suite : un nouveau quartier, à droite. Relie-le à la boucle !',
+        },
+      ],
+      events: [
+        { at: 0, kind: 'quartier' },
+        {
+          at: 60,
+          kind: 'matiere',
+          note: {
+            title: 'Nouveau déchet : le métal',
+            text: 'Les quartiers jettent maintenant aussi du métal. Tant qu’il n’y a pas de recycleur de métal, le tri ne sait pas où l’envoyer : construis-en un avant qu’il ne bloque.',
+          },
+        },
+        {
+          at: 120,
+          kind: 'emission',
+          factor: 2,
+          note: {
+            title: 'Deux fois plus de déchets',
+            text: 'Les quartiers jettent maintenant deux fois plus. Surveille ce qui se remplit : un deuxième centre de tri ou un deuxième recycleur peut soulager le premier. Plus qu’une minute !',
+          },
+        },
+      ],
+      objectives: [
+        {
+          type: 'survive',
+          seconds: 180,
+          done: {
+            title: 'Trois minutes tenues !',
+            text: 'Ton réseau a encaissé un nouveau quartier, plus de déchets et une nouvelle matière. C’est tout l’art de la boucle : l’adapter à ce qui arrive.',
+          },
+        },
+      ],
+    },
+  ],
+};
+
+// Mission 3 : la rivière. Rive gauche, le quartier ; rive droite, toute la boucle (tri, deux recycleurs, un fabricant,
+// une décharge)… plus une décharge inutile et deux détours qui ne font que des carrefours. Étape 1 : relier les rives
+// (un pont) et faire le ménage (vendre, détruire une route) ; étape 2 : la rentabilité, l'argent par minute et l'indice
+// apparaissent, dépasser 100 €/min ; étape 3 : des pannes de plus en plus graves chaque minute, l'atelier de
+// maintenance et l'amélioration (qui écourte aussi les pannes), tenir 3 minutes. Simulé : sans atelier ni
+// amélioration, on perd une fois sur deux ; avec l'un ou l'autre, on tient presque toujours.
+export const MISSION_3: Scenario = {
+  id: 'mission3',
+  name: 'La rivière',
+  hint: 'Un pont à construire, un réseau à nettoyer, puis la rentabilité et les pannes.',
+  map: 'riviere',
+  budget: 250,
+  res: ['plastique', 'verre'],
+  set: { emitRate: 0.3 },
+  hide: ['upgrade', 'rate', 'index'], // dévoilés en cours de mission
+  events: false,
+  actors: [
+    { kind: 'quartier', x: 300, y: 360, locked: true },
+    { kind: 'tri', x: 880, y: 360, locked: true },
+    { kind: 'recycleur', x: 880, y: 200, res: 'plastique' },
+    { kind: 'recycleur', x: 880, y: 520, res: 'verre' },
+    { kind: 'fabricant', x: 1040, y: 360 },
+    { kind: 'decharge', x: 1040, y: 200 },
+    { kind: 'decharge', x: 1180, y: 640 }, // la décharge en trop, au fond
+  ],
+  roads: [
+    road(760, 140, 760, 600), // l'épine de la rive droite
+    road(880, 360, 760, 360),
+    road(880, 200, 760, 200),
+    road(880, 520, 760, 520),
+    road(1040, 360, 880, 360),
+    road(1040, 200, 880, 200),
+    road(1180, 640, 760, 600),
+    // deux détours inutiles : rien que des carrefours où les camions ralentissent
+    {
+      points: [
+        { x: 760, y: 280 },
+        { x: 960, y: 280 },
+        { x: 960, y: 360 },
+      ],
+    },
+    {
+      points: [
+        { x: 760, y: 440 },
+        { x: 960, y: 440 },
+        { x: 960, y: 360 },
+      ],
+    },
+  ],
+  quartiers: [{ x: 1160, y: 470 }], // le quartier de l'étape 2, rive droite
+  stages: [
+    {
+      intro: [
+        {
+          title: 'Mission 3 : l’argent entre en jeu',
+          text: `Jusqu’ici, tout était gratuit. Désormais, tu as un budget, en haut à gauche. Chaque bâtiment et chaque route se paient à la construction : le prix est sur chaque bouton de la barre, et sur l’aperçu d’une route. En échange, chaque déchet recyclé te rapporte ${RECYCLE_REVENUE} €, chaque objet fabriqué ${FABRICATE_REVENUE} €, chaque objet réparé ${REPAIR_REVENUE} € ; la décharge, elle, coûte ${String(DUMP_COST).replace('.', ',')} € par déchet, et chaque bâtiment un peu d’entretien, en continu.`,
+        },
+        {
+          title: 'Étape 1 : la rivière',
+          text: 'Une rivière coupe la carte. Ton quartier est sur la rive gauche ; ton centre de tri et toute ta boucle, sur la rive droite. Rien ne les relie : le quartier va déborder. Trace une route du quartier jusqu’au réseau d’en face. Sur l’eau, elle devient un pont : l’aperçu te montre son prix avant de construire.',
+        },
+      ],
+      events: [
+        {
+          at: 30,
+          note: {
+            title: 'Faire le ménage',
+            text: 'Deux outils de la barre servent à défaire. « Démolir un bâtiment » (la maison barrée) le vend et te rend la moitié de ce qu’il a coûté ; « Supprimer une route » (la croix) efface une route. Ton réseau traîne une deuxième décharge, tout au fond, qui ne sert à rien : la première suffit. Et deux détours, au-dessus et au-dessous du tri, ne mènent qu’à des carrefours, où les camions ralentissent. Débarrasse-toi de tout ça.',
+          },
+        },
+      ],
+      objectives: [
+        {
+          type: 'link',
+          kinds: ['tri'],
+          text: 'Relier le quartier au centre de tri',
+          done: {
+            title: 'Pont construit',
+            text: `Sur l’eau, une route coûte ${Math.round((ROUTE_COST_PER_PX + BRIDGE_COST_PER_PX) / ROUTE_COST_PER_PX)} fois plus cher qu’à terre. Traverse là où c’est étroit, et fais passer tous les trajets par le même pont plutôt que d’en construire un deuxième.`,
+          },
+        },
+        {
+          type: 'atMost',
+          kind: 'decharge',
+          count: 1,
+          text: 'Vendre la décharge en trop',
+          after: 30, // avec la fenêtre du ménage
+          done: {
+            title: 'Décharge vendue',
+            text: 'La moitié de son prix t’est revenue. Sa route, qui ne menait plus nulle part, a disparu avec elle.',
+          },
+        },
+        {
+          type: 'cleared',
+          at: [
+            { x: 860, y: 280 },
+            { x: 860, y: 440 },
+          ],
+          text: 'Détruire les 2 détours inutiles',
+          after: 30,
+          done: {
+            title: 'Routes dégagées',
+            text: 'Moins de carrefours, des camions plus rapides : chaque embranchement les ralentit.',
+          },
+        },
+      ],
+    },
+    {
+      show: ['rate', 'index'],
+      intro: [
+        {
+          title: 'Étape 2 : la rentabilité',
+          text: 'Deux nouveaux chiffres, en haut. Sous ton argent : ce que tu gagnes par minute (recyclage, fabrication, réparation) moins l’entretien de tes bâtiments, sans compter les constructions ; clique dessus pour le détail. Au centre, l’indice de circularité : la part des déchets jetés dans la dernière minute qui ont été recyclés ou réparés. Objectif : dépasser 100 € par minute. Un nouveau quartier arrive sur la rive droite : relie-le.',
+        },
+      ],
+      events: [
+        { at: 0, kind: 'quartier' },
+        {
+          at: 30,
+          note: {
+            title: 'Attention à la faillite',
+            text: 'Si ton argent passe sous zéro, c’est la faillite : la mission est perdue. Une construction se paie d’un coup ; l’entretien, lui, court tant que le bâtiment existe. Un bâtiment qui ne sert à rien coûte donc tous les jours.',
+          },
+        },
+      ],
+      objectives: [
+        {
+          type: 'rate',
+          amount: 100,
+          done: {
+            title: '100 € par minute !',
+            text: 'Ta boucle rapporte bien plus qu’elle ne coûte : de quoi investir. Plus elle traite de déchets, plus elle rapporte.',
+          },
+        },
+      ],
+    },
+    {
+      show: ['upgrade'],
+      intro: [
+        {
+          title: 'Étape 3 : les pannes',
+          text: `Tes bâtiments vont tomber en panne : un bâtiment en panne s’arrête, grisé, le temps qu’on le répare. La première arrive bientôt ; chaque minute, il y en aura plus, et plus longues. L’atelier de maintenance, un bâtiment de soutien à relier à la route, raccourcit toutes les pannes de ${ATELIER.cut * 100} %. Tiens 3 minutes.`,
+        },
+      ],
+      events: [
+        { at: 20, kind: 'panne', count: 1, duration: 30 },
+        {
+          at: 40, // l'objectif bonus apparaît avec elle
+          note: {
+            title: 'Améliorer un bâtiment',
+            text: `La flèche ↑ de la barre améliore un bâtiment : chaque niveau le fait travailler 50 % plus vite et raccourcit ses pannes de ${OUTAGE.levelCut * 100} %, jusqu’au niveau ${MAX_LEVEL}. Ça coûte ${UPGRADE_RATIO * 100} % de ce qu’il vaut (le prix s’affiche au survol), sans changer son entretien. En bonus, améliores-en un : le centre de tri, par exemple, par qui tout passe.`,
+          },
+        },
+        {
+          at: 80,
+          kind: 'panne',
+          count: 3,
+          duration: 40,
+          note: {
+            title: 'Les pannes s’aggravent',
+            text: 'Trois bâtiments à la fois, et plus longtemps. Un atelier de maintenance, des bâtiments améliorés ou en double limitent la casse.',
+          },
+        },
+        {
+          at: 140,
+          kind: 'panne',
+          count: 5,
+          duration: 50,
+          note: {
+            title: 'Grosse panne',
+            text: 'Cinq bâtiments d’un coup. Tiens bon : plus que 40 secondes !',
+          },
+        },
+      ],
+      objectives: [
+        {
+          type: 'survive',
+          seconds: 180,
+          done: {
+            title: 'Trois minutes tenues !',
+            text: 'Ton réseau a tenu malgré les pannes. Mission réussie : tu connais maintenant tout ce qui fait tourner une boucle.',
+          },
+        },
+        {
+          type: 'upgrade',
+          text: 'Améliorer un bâtiment',
+          bonus: true,
+          after: 40,
+          done: {
+            title: 'Bâtiment amélioré',
+            text: 'Plus rapide, et moins longtemps en panne : améliorer les bâtiments par qui tout passe est souvent le meilleur placement.',
+          },
+        },
+      ],
+    },
+  ],
+};
+
+export const CAMPAIGN: Scenario[] = [MISSION_1, MISSION_2, MISSION_3];

@@ -1,5 +1,5 @@
 import { ACTOR_DEFS, DT } from './defs';
-import type { Actor, Packet, World } from './types';
+import type { Actor, Packet, Res, Tally, World } from './types';
 
 /** Ce qu'un acteur accepte d'un camion. */
 export function accepts(a: Actor, p: Packet): boolean {
@@ -17,12 +17,21 @@ export function accepts(a: Actor, p: Packet): boolean {
     case 'decharge':
       return p.kind === 'dechet' && p.dirt === 2;
     case 'garage':
+    case 'ambassade':
+    case 'ressourcerie':
+    case 'atelier':
       return false;
   }
 }
 
+function tally(w: World, what: Tally, res: Res) {
+  w.totals[what]++;
+  (w.byRes[res] ??= { recycle: 0, fabricate: 0, repair: 0, dump: 0, clean: 0 })[what]++;
+}
+
 function pay(w: World, a: Actor, v: number) {
   w.budget += v;
+  if (v > 0) w.earned += v;
   w.cash.push({ t: w.time, id: a.id, kind: a.kind, v });
 }
 
@@ -40,18 +49,23 @@ export function processActor(w: World, a: Actor): void {
     if (a.kind === 'decharge') {
       pay(w, a, -w.prices.dump);
       w.log.push({ t: w.time, ev: 'leak' });
+      tally(w, 'dump', p.res);
     } else if (a.kind === 'recycleur') {
       pay(w, a, w.prices.recycle * share);
       w.log.push({ t: w.time, ev: 'recycle' });
+      tally(w, 'recycle', p.res);
       made('matiere');
     } else if (a.kind === 'fabricant') {
       pay(w, a, w.prices.fabricate);
+      tally(w, 'fabricate', p.res);
       made('objet');
     } else if (a.kind === 'reparateur') {
       pay(w, a, w.prices.repair * share);
       w.log.push({ t: w.time, ev: 'repair' });
+      tally(w, 'repair', p.res);
       made('objet', true);
     } else {
+      if (p.dirt === 1) tally(w, 'clean', p.res);
       a.out.push({ ...p, dirt: 0 }); // le centre de tri lave les déchets sales
     }
   }

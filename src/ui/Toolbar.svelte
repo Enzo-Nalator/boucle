@@ -2,16 +2,22 @@
   import { ACTOR_DEFS } from '../sim/defs';
   import type { ActorKind } from '../sim/types';
   import { RES_CSS, RES_NAME } from './buildings';
-  import { ALL_TOOLS, toolInfo } from './help';
+  import { toolGroups, toolInfo } from './help';
   import { toolIcon } from './icons';
   import { ui } from './store.svelte';
   import { tooltip } from './tipAction';
 
-  const tools = ALL_TOOLS.map(tool => ({
-    tool,
-    label: toolInfo(tool).title,
-    cost: tool.startsWith('place:') ? ACTOR_DEFS[tool.slice('place:'.length) as ActorKind].cost : undefined,
-  }));
+  const money = $derived(!ui.hidden.includes('money'));
+  const groups = $derived(
+    toolGroups(ui.build ?? undefined, ui.hidden.includes('upgrade') ? ['upgrade'] : []).map(g => ({
+      name: g.name,
+      tools: g.tools.map(tool => ({
+        tool,
+        label: toolInfo(tool).title,
+        cost: tool.startsWith('place:') ? ACTOR_DEFS[tool.slice('place:'.length) as ActorKind].cost : undefined,
+      })),
+    })),
+  );
   /** Matière du prochain recycleur : le choix du joueur, sinon la première qui n'en a pas. */
   const res = $derived(ui.pick ?? (ui.materials.find(m => !m.covered) ?? ui.materials[0])?.res);
 </script>
@@ -19,7 +25,7 @@
 {#if ui.screen === 'play'}
   <nav class="bar" aria-label="Outils">
     {#if ui.tool === 'place:recycleur'}
-      <div class="picker" role="group" aria-label="Matière du recycleur">
+      <div class="picker" role="group" aria-label="Matière du recycleur" data-no-build>
         <span>Recycleur de :</span>
         {#each ui.materials as m (m.res)}
           <button type="button" class="res" aria-pressed={res === m.res} onclick={() => (ui.pick = m.res)}>
@@ -28,19 +34,30 @@
         {/each}
       </div>
     {/if}
-    {#each tools as t (t.tool)}
-      <button
-        type="button"
-        aria-label={t.label}
-        aria-describedby="boucle-tip"
-        aria-pressed={ui.tool === t.tool}
-        onclick={() => (ui.tool = t.tool)}
-        use:tooltip={toolInfo(t.tool)}
-      >
-        <svg viewBox="0 0 24 24" aria-hidden="true">{@html toolIcon(t.tool)}</svg>
-        {#if t.cost !== undefined}<span class="cost">{t.cost}</span>{/if}
-      </button>
-    {/each}
+    <!-- tout le bloc arrête le clic, espaces compris : on ne construit pas sous la barre -->
+    <div class="tools" data-no-build>
+      {#each groups as g, i (g.name)}
+        <!-- une famille par panneau, son nom au-dessus -->
+        <div class="group" role="group" aria-labelledby="tool-group-{i}">
+          <span class="title" id="tool-group-{i}">{g.name}</span>
+          <div class="row">
+            {#each g.tools as t (t.tool)}
+              <button
+                type="button"
+                aria-label={t.label}
+                aria-describedby="boucle-tip"
+                aria-pressed={ui.tool === t.tool}
+                onclick={() => (ui.tool = t.tool)}
+                use:tooltip={toolInfo(t.tool, money)}
+              >
+                <svg viewBox="0 0 24 24" aria-hidden="true">{@html toolIcon(t.tool)}</svg>
+                {#if money && t.cost !== undefined}<span class="cost">{t.cost}</span>{/if}
+              </button>
+            {/each}
+          </div>
+        </div>
+      {/each}
+    </div>
   </nav>
 {/if}
 
@@ -51,10 +68,38 @@
     right: 0;
     bottom: 0;
     display: flex;
-    justify-content: center;
-    flex-wrap: wrap;
-    gap: 8px;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
     padding: 8px;
+  }
+  .tools {
+    pointer-events: auto;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    align-items: flex-end;
+    gap: 6px; /* la barre complète tient sur 800 px */
+  }
+  .group {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 3px;
+    padding: 3px 4px 4px;
+    border-radius: 14px;
+    background: rgba(43, 47, 54, 0.14);
+  }
+  .title {
+    font:
+      700 11px system-ui,
+      sans-serif;
+    color: #2b2f36;
+    white-space: nowrap;
+  }
+  .row {
+    display: flex;
+    gap: 4px;
   }
   button {
     pointer-events: auto;
@@ -78,7 +123,7 @@
     color: #f4f1ea;
   }
   .picker {
-    flex-basis: 100%;
+    pointer-events: auto;
     display: flex;
     flex-wrap: wrap;
     justify-content: center;

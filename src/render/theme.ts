@@ -22,6 +22,9 @@ export const ACTOR_BASE: Record<ActorKind, number> = {
   reparateur: 0xffd3d3,
   decharge: 0xd9cfc4,
   garage: 0xd6e4f0,
+  ambassade: 0xd4efe4,
+  ressourcerie: 0xf6d6ec,
+  atelier: 0xffd8a8,
 };
 export const ACTOR_LABEL: Record<ActorKind, string> = {
   quartier: 'Quartier',
@@ -31,4 +34,7 @@ export const ACTOR_LABEL: Record<ActorKind, string> = {
   reparateur: 'Réparateur',
   decharge: 'Décharge',
   garage: 'Garage',
+  ambassade: 'Ambassade',
+  ressourcerie: 'Ressourcerie',
+  atelier: 'Maintenance',
 };

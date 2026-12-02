@@ -2,9 +2,12 @@
   import { MAP_H, MAP_IDS, MAP_W, MAPS } from '../sim/maps';
   import Help from './Help.svelte';
   import { CAMPAIGN } from '../scenarios';
+  import { objectiveText } from '../sim/objectives';
   import { ui } from './store.svelte';
   let { onstart }: { onstart: () => void } = $props();
-  const focus = (el: HTMLElement) => el.focus();
+  const focus = (el: HTMLElement, on = true) => {
+    if (on) el.focus();
+  };
 
   let campaign = $state(false);
   function play(scenario: string) {
@@ -26,8 +29,13 @@
     {#if campaign}
       <h2>Campagne</h2>
       {#each CAMPAIGN as mission, i (mission.id)}
-        <p><b>Mission {i + 1} : {mission.name}</b><br />{mission.hint}</p>
-        <button type="button" class="primary" use:focus onclick={() => play(mission.id)}
+        <p>
+          <b>Mission {i + 1} : {mission.name}</b><br />{mission.hint}
+          {#if mission.stages.length}<br />Pour commencer : {mission.stages[0].objectives
+              .map(objectiveText)
+              .join(' · ')}{/if}
+        </p>
+        <button type="button" class="primary" use:focus={i === 0} onclick={() => play(mission.id)}
           >Jouer la mission {i + 1}</button
         >
       {/each}

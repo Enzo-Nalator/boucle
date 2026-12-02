@@ -85,6 +85,26 @@ describe('actors', () => {
     expect(qa.queue[0]).toMatchObject({ kind: 'dechet', res: 'verre', reusable: true, dirt: 0 });
   });
 
+  it('quartier : saleté réglable à part pour l’objet rendu et pour le neuf ; sans réparables, rien ne l’est', () => {
+    const { w, qa } = objetToQuartier(false);
+    Object.assign(w, {
+      contamination: 0,
+      veryDirty: 1,
+      returnDirty: 1,
+      returnVeryDirty: 0,
+      repairable: 0,
+      returnRepairable: 0,
+    });
+    run(w, 62);
+    expect(qa.queue).toHaveLength(1);
+    expect(qa.queue[0]).toMatchObject({ dirt: 1, reusable: false }); // rendu : sale
+    w.emitRate = 2;
+    run(w, 3);
+    const fresh = qa.queue.slice(1);
+    expect(fresh.length).toBeGreaterThan(0);
+    expect(fresh.every(p => p.dirt === 2 && !p.reusable)).toBe(true); // neuf : directement très sale
+  });
+
   it('quartier : objet réparé ⇒ retour à t ≥ 120 s', () => {
     const { w, qa } = objetToQuartier(true);
     run(w, 100);

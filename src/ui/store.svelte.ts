@@ -1,7 +1,9 @@
 import type { ActorKind } from '../sim/types';
+import type { Feature } from '../sim/objectives';
 import type { MapId } from '../sim/maps';
 import type { NextEvent } from '../modes/director';
 import type { Money } from '../sim/metrics';
+import type { Note, ObjectiveState } from '../sim/objectives';
 import type { Res } from '../sim/types';
 
 export type Tool = 'route' | 'delete' | 'upgrade' | 'renovate' | 'priority' | 'demolish' | `place:${ActorKind}`;
@@ -12,6 +14,10 @@ export const START_EVENT = 'boucle:start';
 export const ui = $state({
   screen: 'menu' as 'menu' | 'play' | 'over',
   tool: 'route' as Tool,
+  /** Notions cachées par la mission en cours (outil d'amélioration, argent par minute, indice %). */
+  hidden: [] as Feature[],
+  /** Bâtiments constructibles dans la partie en cours ; null : tous. */
+  build: null as ActorKind[] | null,
   /** Matière choisie pour le prochain recycleur ; null : la première sans recycleur. */
   pick: null as Res | null,
   map: 'plaine' as MapId,
@@ -27,6 +33,9 @@ export const ui = $state({
   /** Matières en jeu ; `covered` : un recycleur existe pour elle. */
   materials: [] as { res: Res; covered: boolean }[],
   contamination: 0,
+  veryDirty: 0,
+  /** Chance qu'un déchet neuf soit réparable, ressourcerie comprise (0 : pas de réparables). */
+  repairable: 0,
   /** Annonce d'une évolution de la partie (nouvelle matière, plus de déchets…). */
   news: '',
   index: 0,
@@ -36,6 +45,12 @@ export const ui = $state({
   over: null as null | 'debordement' | 'faillite' | 'victoire',
   /** Prochain événement annoncé dans la bulle du HUD. */
   next: null as NextEvent | null,
+  /** Objectifs du palier en cours et leur avancée (vide hors campagne). */
+  objectives: [] as ObjectiveState[],
+  /** Palier en cours (à partir de 0) et nombre de paliers de la mission. */
+  stage: { index: 0, count: 0 },
+  /** Fenêtre d'explication ouverte ; le temps est en pause tant qu'elle l'est. */
+  popup: null as Note | null,
   best: null as null | { time: number; index: number },
 });
 

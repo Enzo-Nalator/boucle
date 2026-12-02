@@ -17,6 +17,14 @@ const COLS = 6,
   STEP = 10,
   STUCK_SHOW = 1.5, // secondes avant d'afficher qu'un paquet est coincé
   POP_TIME = 1.2; // durée (s) d'un « +4 € » au-dessus d'un bâtiment
+/** Emprise dessinée d'un bâtiment posé en p (monde) : pastille, puis au plus 2 rangées de cases et son nom dessous. */
+export const buildingBox = (p: { x: number; y: number }) => ({
+  left: p.x - R,
+  right: p.x + R,
+  top: p.y - R,
+  bottom: p.y + R + 4 + 2 * STEP + 18,
+});
+
 export const vec = (pts: { x: number; y: number }[]): Phaser.Math.Vector2[] =>
   pts.map(p => new Phaser.Math.Vector2(p.x, p.y));
 type G = Phaser.GameObjects.Graphics;
@@ -71,6 +79,31 @@ function building(g: G, a: Actor) {
       tri(g, 0x35598c, x - 20, y - 6, x + 20, y - 6, x, y - 16);
       rect(g, x - 10, y - 1, 20, 15, 0xdfe6ee);
       for (let i = 0; i < 4; i++) rect(g, x - 10, y + 1 + 3.5 * i, 20, 1.2, 0x9aa0a6);
+      break;
+    case 'ambassade': // fronton, colonnes, drapeau
+      rect(g, x - 16, y - 2, 32, 14, 0xf4efe2);
+      for (let i = 0; i < 4; i++) rect(g, x - 13 + 8.5 * i, y - 2, 3, 14, 0xd2c9b3);
+      rect(g, x - 18, y + 12, 36, 3, 0x9aa0a6);
+      rect(g, x - 17, y - 5, 34, 3, 0x2f8f6a);
+      tri(g, 0x2f8f6a, x - 19, y - 5, x + 19, y - 5, x, y - 15);
+      rect(g, x - 1, y - 24, 1.5, 9, INK);
+      tri(g, 0x3bb273, x + 0.5, y - 24, x + 9, y - 21.5, x + 0.5, y - 19);
+      break;
+    case 'ressourcerie': // boutique : auvent rayé, vitrine, porte, enseigne ✚
+      rect(g, x - 16, y - 4, 32, 18, 0xfff4e0);
+      rect(g, x - 17, y - 13, 34, 3, INK);
+      for (let i = 0; i < 4; i++) rect(g, x - 18 + 9 * i, y - 10, 9, 6, i % 2 ? WHITE : 0xb83280);
+      rect(g, x - 12, y + 1, 13, 8, 0x9fd3e6);
+      rect(g, x + 4, y + 2, 8, 12, 0x8a5a3c);
+      rect(g, x - 1.5, y - 22, 3, 8, 0xb83280);
+      rect(g, x - 4, y - 19.5, 8, 3, 0xb83280);
+      break;
+    case 'atelier': // atelier gris, porte à lames, rouage orange
+      rect(g, x - 16, y - 4, 32, 18, 0x5b6068);
+      rect(g, x - 18, y - 8, 36, 4, INK);
+      rect(g, x - 7, y + 3, 14, 11, 0xdfe6ee);
+      g.fillStyle(0xf08c00, 1).fillCircle(x, y - 14, 8);
+      g.fillStyle(WHITE, 1).fillCircle(x, y - 14, 3.5);
       break;
     case 'decharge':
       tri(g, 0x8b7d70, x - 20, y + 14, x + 20, y + 14, x, y - 14);
@@ -196,7 +229,8 @@ export class WorldView {
       }
   }
 
-  draw(w: World): void {
+  /** `money` faux : pas de « +4 € » au-dessus des bâtiments. */
+  draw(w: World, money = true): void {
     const g = this.g;
     g.clear();
     this.water(w);
@@ -207,7 +241,7 @@ export class WorldView {
     const deg = degrees(w);
     for (const j of w.junctions) if ((deg.get(j.id) ?? 0) >= 3) this.crossing(j);
     for (const a of w.actors) this.actor(a, w.time);
-    this.pops.draw(w.cash, w.time, id => {
+    this.pops.draw(money ? w.cash : [], w.time, id => {
       const a = w.actors.find(x => x.id === id);
       return a && { x: a.x, y: a.y - R - 6 };
     });

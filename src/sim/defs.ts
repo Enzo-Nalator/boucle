@@ -26,11 +26,47 @@ export const VERY_DIRTY_RATIO = 1 / 3;
 export const DWELL = 0.5;
 /** Garage : par niveau du meilleur garage relié à la route, +25 % de vitesse et +1 paquet par camion. */
 export const GARAGE = { speed: 0.25, load: 1 };
+/**
+ * Ambassade du tri : par niveau de la meilleure ambassade en service et reliée à une route, les quartiers jettent 25 %
+ * de déchets sales et très sales en moins (neufs comme rendus).
+ */
+export const AMBASSADE = { cut: 0.25 };
+/** Part des déchets neufs réparables (✚), sans ressourcerie. */
+export const REPAIRABLE_SHARE = 0.3;
+/**
+ * Ressourcerie : par niveau de la meilleure en service et reliée à une route, +15 points de chances qu'un déchet sorte
+ * réparable (neuf comme rendu, jusqu'à 100 %), là où il peut l'être.
+ */
+export const RESSOURCERIE = { boost: 0.15 };
+/**
+ * Pannes : durée de base (s). Chaque niveau d'un bâtiment au-delà du premier raccourcit ses pannes de 20 % ; chaque
+ * niveau du meilleur atelier de maintenance en service et relié à une route, celles de tous les bâtiments de 25 %.
+ */
+export const OUTAGE = { duration: 20, levelCut: 0.2 };
+export const ATELIER = { cut: 0.25 };
 /** Gain par réparation : autant qu'un recyclage suivi d'une fabrication. */
 export const REPAIR_REVENUE = 6;
 /** Gain par paquet accepté par un recycleur, et par objet sorti d'un fabricant. */
 export const RECYCLE_REVENUE = 4;
 export const FABRICATE_REVENUE = 2;
+
+/**
+ * Familles de bâtiments. Ville : produit les déchets et reçoit les objets ; traitement : transforme ce que les camions
+ * apportent ; élimination : enterre ce qui ne se traite pas ; soutien : ne traite rien, aide le réseau à tenir.
+ */
+export type Category = 'ville' | 'traitement' | 'elimination' | 'soutien';
+export const CATEGORY: Record<ActorKind, Category> = {
+  quartier: 'ville',
+  tri: 'traitement',
+  recycleur: 'traitement',
+  fabricant: 'traitement',
+  reparateur: 'traitement',
+  decharge: 'elimination',
+  garage: 'soutien',
+  ambassade: 'soutien',
+  ressourcerie: 'soutien',
+  atelier: 'soutien',
+};
 
 export const ACTOR_DEFS: Record<ActorKind, { capacity: number; rate: number; cost: number; upkeep: number }> = {
   quartier: { capacity: 12, rate: 0.5, cost: 0, upkeep: 0 },
@@ -40,6 +76,9 @@ export const ACTOR_DEFS: Record<ActorKind, { capacity: number; rate: number; cos
   reparateur: { capacity: 4, rate: 0.3, cost: 60, upkeep: 0.4 },
   decharge: { capacity: 1e9, rate: 10, cost: 25, upkeep: 0 },
   garage: { capacity: 0, rate: 0, cost: 50, upkeep: 0.3 },
+  ambassade: { capacity: 0, rate: 0, cost: 45, upkeep: 0.2 },
+  ressourcerie: { capacity: 0, rate: 0, cost: 40, upkeep: 0.15 },
+  atelier: { capacity: 0, rate: 0, cost: 50, upkeep: 0.25 },
 };
 
 export const PRICES: Prices = {

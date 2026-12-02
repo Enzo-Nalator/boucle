@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { createEndless, MAX_QUARTIERS, SPAWN } from '../../src/modes/director';
 import { inWater, MAP_IDS } from '../../src/sim/maps';
-import { DT } from '../../src/sim/defs';
+import { DT, OUTAGE } from '../../src/sim/defs';
 
 const quartiers = (e: ReturnType<typeof createEndless>) => e.world.actors.filter(a => a.kind === 'quartier').length;
 // Contourne VOLONTAIREMENT les règles de la sim (vide les files, remet over à null, budget illimité) :
@@ -39,6 +39,8 @@ describe('directeur mode A', () => {
     expect(w.contamination).toBeCloseTo(0.1);
     advanceTo(e, 181); // 3 : contamination
     expect(w.contamination).toBeCloseTo(0.15);
+    expect(w.veryDirty).toBeCloseTo(0.05); // les très sales suivent ; les objets rendus restent propres
+    expect([w.returnDirty, w.returnVeryDirty]).toEqual([0, 0]);
     expect([quartiers(e), w.activeRes.length, w.emitRate]).toEqual([2, 3, 0.5]);
     advanceTo(e, 239);
     expect(w.emitRate).toBeCloseTo(0.5);
@@ -83,7 +85,7 @@ describe('directeur mode A', () => {
     advanceTo(e, 841);
     expect(e.world.activeRes).toHaveLength(5);
   });
-  it('pannes : aucune avant 300 s, 10 s, jamais un quartier, au moins une après 360 s', () => {
+  it('pannes : aucune avant 300 s, 20 s, jamais un quartier, au moins une après 360 s', () => {
     const e = createEndless(3),
       w = e.world;
     e.world.budget = 1e6;
@@ -100,7 +102,7 @@ describe('directeur mode A', () => {
           seen.set(a.id, a.offlineUntil);
           count++;
           expect(a.kind).not.toBe('quartier');
-          expect(a.offlineUntil - w.time).toBeCloseTo(10);
+          expect(a.offlineUntil - w.time).toBeCloseTo(OUTAGE.duration);
           if (w.time < 300 - 1e-6) early = true;
         }
         if (a.offlineUntil > w.time && w.time > 360) late = true;

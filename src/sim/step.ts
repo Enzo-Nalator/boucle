@@ -1,13 +1,16 @@
 import {
   ACTOR_DEFS,
+  AMBASSADE,
+  ATELIER,
   CROSS_RADIUS,
   CROSS_SLOW,
   DT,
   DWELL,
   GARAGE,
+  OUTAGE,
+  RESSOURCERIE,
   ROUTE_SPEED,
   TRUCKS_PER_LINK,
-  VERY_DIRTY_RATIO,
 } from './defs';
 import { accepts, processActor } from './actors';
 import { inWindow } from './metrics';
@@ -20,15 +23,57 @@ const OVERFLOW_LIMIT = 5,
   LOAD_PX = 150, // un paquet d'avance chez un destinataire « vaut » 150 px de trajet en plus
   EPS = 1e-9;
 
+/** Niveau du meilleur bâtiment (de soutien) de ce type, en service et relié à une route ; 0 sans. */
+const bestLevel = (w: World, kind: ActorKind): number =>
+  Math.max(
+    0,
+    ...w.actors
+      .filter(a => a.kind === kind && a.offlineUntil <= w.time && w.routes.some(r => r.a === a.id || r.b === a.id))
+      .map(a => a.level),
+  );
+
+/** Durée d'une panne de `base` s pour ce bâtiment : ses améliorations et le meilleur atelier l'écourtent. */
+export const outageFor = (w: World, a: Actor, base = OUTAGE.duration): number =>
+  base * Math.max(0, 1 - OUTAGE.levelCut * (a.level - 1)) * Math.max(0, 1 - ATELIER.cut * bestLevel(w, 'atelier'));
+
+/** Met en panne `count` bâtiments différents, au hasard, hors quartiers ; `base` : durée avant réductions. */
+export function breakDown(w: World, count: number, base?: number): void {
+  const pool = w.actors.filter(a => a.kind !== 'quartier');
+  for (let i = 0; i < count && pool.length; i++) {
+    const a = pool.splice(Math.floor(nextRandom(w) * pool.length), 1)[0];
+    a.offlineUntil = w.time + outageFor(w, a, base);
+  }
+}
+
+/** Chance qu'un déchet sorte réparable, ressourcerie comprise ; une chance nulle le reste. */
+export const repairChance = (w: World, base: number): number =>
+  base > 0 ? Math.min(1, base + RESSOURCERIE.boost * bestLevel(w, 'ressourcerie')) : 0;
+
+/** Part de la saleté qui reste avec la meilleure ambassade du tri en service (1 sans ambassade). */
+export function dirtFactor(w: World): number {
+  return Math.max(0, 1 - AMBASSADE.cut * bestLevel(w, 'ambassade'));
+}
+
+/** Saleté d'un déchet jeté par un quartier, selon ses chances d'être sale ou directement très sale. */
+function soil(w: World, dirty: number, veryDirty: number): Packet['dirt'] {
+  const draw = nextRandom(w),
+    f = dirtFactor(w),
+    late = (t: number, rate: number) => w.dirtEvery > 0 && rate > 0 && t >= w.dirtEvery;
+  let d: Packet['dirt'] = draw < veryDirty * f ? 2 : draw < (veryDirty + dirty) * f ? 1 : 0;
+  if (late(w.since.veryDirty, veryDirty)) d = 2;
+  else if (d === 0 && late(w.since.dirty, dirty)) d = 1;
+  if (d === 2) w.since.veryDirty = 0;
+  if (d === 1) w.since.dirty = 0;
+  return d;
+}
+
 function emit(w: World, a: Actor) {
   a.credit += w.emitRate * DT;
   while (a.credit >= 1 - EPS) {
     a.credit -= 1;
     const res = w.activeRes[Math.floor(nextRandom(w) * w.activeRes.length)];
-    const draw = nextRandom(w),
-      veryDirty = w.contamination * VERY_DIRTY_RATIO;
-    const dirt = draw < veryDirty ? 2 : draw < veryDirty + w.contamination ? 1 : 0;
-    const reusable = nextRandom(w) < 0.3;
+    const dirt = soil(w, w.contamination, w.veryDirty);
+    const reusable = nextRandom(w) < repairChance(w, w.repairable);
     a.queue.push({ id: w.nextId++, res, kind: 'dechet', dirt, reusable, repaired: false });
     w.log.push({ t: w.time, ev: 'emit' });
   }
@@ -84,12 +129,7 @@ function missort(w: World, tri: Actor, p: Packet, to: Actor): Actor {
 }
 
 /** Meilleur niveau parmi les garages en service reliés à une route ; 0 sans garage. */
-export function garageLevel(w: World): number {
-  const gs = w.actors.filter(
-    a => a.kind === 'garage' && a.offlineUntil <= w.time && w.routes.some(r => r.a === a.id || r.b === a.id),
-  );
-  return Math.max(0, ...gs.map(a => a.level));
-}
+export const garageLevel = (w: World): number => bestLevel(w, 'garage');
 
 /**
  * Envoie les paquets prêts (quartier : queue ; autres : out). Un paquet qui ne peut pas partir n'empêche pas les
@@ -128,7 +168,7 @@ function deliver(w: World, dest: Actor, p: Packet) {
   if (dest.kind !== 'quartier') return void dest.queue.push(p);
   dest.returns.push({
     at: w.time + (p.repaired ? 120 : 60),
-    packet: { ...p, id: w.nextId++, kind: 'dechet', dirt: 0, reusable: true, repaired: false },
+    packet: { ...p, id: w.nextId++, kind: 'dechet', dirt: 0, reusable: false, repaired: false }, // décidés au retour
   });
 }
 
@@ -169,13 +209,23 @@ export function step(w: World, commands: Command[]): void {
   if (w.over) return;
   for (const c of commands) applyCommand(w, c);
   const on = (a: Actor) => a.offlineUntil <= w.time;
+  if (w.dirtEvery > 0) {
+    w.since.dirty += DT;
+    w.since.veryDirty += DT;
+  }
   for (const a of w.actors) {
     if (a.kind !== 'quartier' || !on(a)) continue;
     emit(w, a);
     const due = a.returns.filter(x => x.at <= w.time);
     a.returns = a.returns.filter(x => x.at > w.time);
     for (const x of due) {
-      a.queue.push({ ...x.packet, kind: 'dechet' });
+      const chance = repairChance(w, w.returnRepairable);
+      a.queue.push({
+        ...x.packet,
+        kind: 'dechet',
+        dirt: soil(w, w.returnDirty, w.returnVeryDirty),
+        reusable: chance >= 1 || (chance > 0 && nextRandom(w) < chance), // pas de tirage à 0 ou 100 %
+      });
       // il remplace un déchet neuf : sinon une boucle qui marche gonfle sans fin jusqu'au débordement
       a.credit -= 1;
       w.log.push({ t: w.time, ev: 'emit' }); // un objet rendu est ré-émis : garde l'indice ≤ 100 %

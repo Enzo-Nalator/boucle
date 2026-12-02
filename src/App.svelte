@@ -5,6 +5,7 @@
   import GameOver from './ui/GameOver.svelte';
   import Hud from './ui/Hud.svelte';
   import Menu from './ui/Menu.svelte';
+  import Note from './ui/Note.svelte';
   import Pause from './ui/Pause.svelte';
   import { START_EVENT, ui } from './ui/store.svelte';
   import Toolbar from './ui/Toolbar.svelte';
@@ -21,11 +22,12 @@
 
 <div class="stage" bind:this={host}></div>
 <div class="overlay" class:playing={ui.screen === 'play'}>
-  <div class="game" inert={ui.paused}>
+  <div class="game" inert={ui.paused || !!ui.popup}>
     <Hud />
     <Toolbar />
     <Tooltip />
   </div>
+  <Note />
   <Pause />
   <Menu onstart={start} />
   <GameOver onstart={start} />

@@ -1,5 +1,11 @@
 import {
   ACTOR_DEFS,
+  AMBASSADE,
+  ATELIER,
+  CATEGORY,
+  type Category,
+  OUTAGE,
+  RESSOURCERIE,
   DUMP_COST,
   GARAGE,
   CROSS_COST,
@@ -15,7 +21,11 @@ import type { Tool } from './store.svelte';
 
 const fr = (n: number): string => String(n).replace('.', ',');
 
-export const ACTOR_INFO: Record<ActorKind, { name: string; role: string; inputs: string; outputs: string }> = {
+/** `money` : ce que le bâtiment rapporte ou coûte à l'usage, omis quand la mission cache l'argent. */
+export const ACTOR_INFO: Record<
+  ActorKind,
+  { name: string; role: string; money?: string; inputs: string; outputs: string }
+> = {
   quartier: {
     name: 'Quartier',
     role: 'Produit des déchets en continu et reçoit les objets neufs, qui redeviennent des déchets une minute plus tard. Il déborde si sa file reste pleine plus de 5 secondes : c’est la défaite.',
@@ -30,19 +40,22 @@ export const ACTOR_INFO: Record<ActorKind, { name: string; role: string; inputs:
   },
   recycleur: {
     name: 'Recycleur',
-    role: `Ne traite qu’une seule matière, choisie avant de le poser. Paie ${fr(RECYCLE_REVENUE)} € par paquet propre, moitié pour un sale, et refuse les très sales. Produit de la matière recyclée.`,
+    role: 'Ne traite qu’une seule matière, choisie avant de le poser, et refuse les très sales. Produit de la matière recyclée.',
+    money: `Paie ${fr(RECYCLE_REVENUE)} € par paquet propre, moitié pour un sale.`,
     inputs: 'déchets d’une matière',
     outputs: 'matière recyclée',
   },
   fabricant: {
     name: 'Fabricant',
-    role: `Transforme la matière recyclée en objets neufs (${fr(FABRICATE_REVENUE)} € par objet) renvoyés vers les quartiers : c’est lui qui referme la boucle.`,
+    role: 'Transforme la matière recyclée en objets neufs renvoyés vers les quartiers : c’est lui qui referme la boucle.',
+    money: `${fr(FABRICATE_REVENUE)} € par objet.`,
     inputs: 'matière recyclée',
     outputs: 'objets neufs',
   },
   reparateur: {
     name: 'Réparateur',
-    role: `Répare les déchets réutilisables (✚) en objets renvoyés aux quartiers (${fr(REPAIR_REVENUE)} € chacun, moitié s’ils sont sales), qui tiennent deux fois plus longtemps. Lent : le surplus part au recycleur.`,
+    role: 'Répare les déchets réutilisables (✚) en objets renvoyés aux quartiers, qui tiennent deux fois plus longtemps. Lent : le surplus part au recycleur.',
+    money: `${fr(REPAIR_REVENUE)} € par objet, moitié s’il était sale.`,
     inputs: 'déchets réutilisables',
     outputs: 'objets réparés',
   },
@@ -52,12 +65,38 @@ export const ACTOR_INFO: Record<ActorKind, { name: string; role: string; inputs:
     inputs: 'rien',
     outputs: 'camions plus rapides et chargés',
   },
+  ambassade: {
+    name: 'Ambassade du tri',
+    role: `Ses ambassadeurs apprennent aux habitants à bien jeter : par niveau, les quartiers jettent ${AMBASSADE.cut * 100} % de déchets sales et très sales en moins (seule la meilleure ambassade compte). Ne traite rien, mais doit être reliée à une route.`,
+    inputs: 'rien',
+    outputs: 'déchets moins sales',
+  },
+  ressourcerie: {
+    name: 'Ressourcerie',
+    role: `Repère, dans ce que jettent les quartiers, ce qui peut encore servir : par niveau, +${RESSOURCERIE.boost * 100} points de chances qu’un déchet soit réparable (✚), neuf comme rendu (seule la meilleure compte). Sans effet là où rien n’est réparable. Ne traite rien, mais doit être reliée à une route.`,
+    inputs: 'rien',
+    outputs: 'déchets plus souvent réparables',
+  },
+  atelier: {
+    name: 'Atelier de maintenance',
+    role: `Ses équipes interviennent sur les pannes : par niveau, les pannes de tous les bâtiments durent ${ATELIER.cut * 100} % de moins (seul le meilleur atelier compte). Ne traite rien, mais doit être relié à une route.`,
+    inputs: 'rien',
+    outputs: 'pannes plus courtes',
+  },
   decharge: {
     name: 'Décharge',
-    role: `Seule à prendre les déchets très sales. Absorbe sans limite, coûte ${fr(DUMP_COST)} € par paquet et fait baisser l’indice de circularité.`,
+    role: 'Seule à prendre les déchets très sales. Absorbe sans limite.',
+    money: `Coûte ${fr(DUMP_COST)} € par paquet et fait baisser l’indice de circularité.`,
     inputs: 'déchets très sales',
     outputs: 'rien (perte)',
   },
+};
+
+export const CATEGORY_INFO: Record<Category, { name: string; text: string }> = {
+  ville: { name: 'Ville', text: 'produit les déchets et reçoit les objets' },
+  traitement: { name: 'Traitement', text: 'transforme ce que les camions apportent' },
+  elimination: { name: 'Élimination', text: 'enterre ce qui ne se traite pas' },
+  soutien: { name: 'Soutien', text: 'ne traite rien, mais aide le réseau à tenir' },
 };
 
 export const ACTOR_ORDER: ActorKind[] = [
@@ -68,9 +107,12 @@ export const ACTOR_ORDER: ActorKind[] = [
   'reparateur',
   'decharge',
   'garage',
+  'ambassade',
+  'ressourcerie',
+  'atelier',
 ];
 
-/** Numéro d'affichage d'un acteur dans le livre : 01 à 07. */
+/** Numéro d'affichage d'un acteur dans le livre : 01 à 10. */
 export const actorNumber = (kind: ActorKind): string => String(ACTOR_ORDER.indexOf(kind) + 1).padStart(2, '0');
 
 /** Chiffres du simulateur, formatés pour la fiche d'un acteur. */
@@ -78,7 +120,15 @@ export function actorStats(kind: ActorKind): { capacity: string; rate: string; c
   const d = ACTOR_DEFS[kind];
   return {
     capacity: d.capacity >= 1e6 ? 'file illimitée' : d.capacity ? `file ${d.capacity}` : 'pas de stock',
-    rate: d.rate ? `${fr(d.rate)} / s` : `camions +${GARAGE.speed * 100} % / niveau`,
+    rate: d.rate
+      ? `${fr(d.rate)} / s`
+      : kind === 'ambassade'
+        ? `saleté −${AMBASSADE.cut * 100} % / niveau`
+        : kind === 'ressourcerie'
+          ? `réparables +${RESSOURCERIE.boost * 100} pts / niveau`
+          : kind === 'atelier'
+            ? `pannes −${ATELIER.cut * 100} % / niveau`
+            : `camions +${GARAGE.speed * 100} % / niveau`,
     cost: d.cost === 0 ? 'offert' : `${d.cost} €`,
     upkeep: d.upkeep === 0 ? 'sans entretien' : `${fr(d.upkeep)} € / s`,
   };
@@ -92,6 +142,9 @@ export const ALL_TOOLS: Tool[] = [
   'place:reparateur',
   'place:decharge',
   'place:garage',
+  'place:ambassade',
+  'place:ressourcerie',
+  'place:atelier',
   'upgrade',
   'renovate',
   'priority',
@@ -99,28 +152,48 @@ export const ALL_TOOLS: Tool[] = [
   'demolish',
 ];
 
-/** Titre et texte de l’infobulle d’un outil de la barre d’actions. */
-export function toolInfo(tool: Tool): { title: string; text: string } {
+/**
+ * Outils de la barre, rangés par groupe : la route, une famille de bâtiments chacune, puis les actions. `build` : les
+ * bâtiments constructibles (tous si absent) ; `without` : outils cachés.
+ */
+export function toolGroups(build?: ActorKind[], without: Tool[] = []): { name: string; tools: Tool[] }[] {
+  const groups: { name: string; tools: Tool[] }[] = [];
+  for (const tool of ALL_TOOLS) {
+    const kind = tool.startsWith('place:') ? (tool.slice('place:'.length) as ActorKind) : null;
+    if ((kind && build && !build.includes(kind)) || without.includes(tool)) continue;
+    const name = kind ? CATEGORY_INFO[CATEGORY[kind]].name : tool === 'route' ? 'Routes' : 'Actions';
+    if (groups.at(-1)?.name === name) groups.at(-1)!.tools.push(tool);
+    else groups.push({ name, tools: [tool] });
+  }
+  return groups;
+}
+
+/** Titre et texte de l’infobulle d’un outil de la barre d’actions ; `money` faux : sans un mot d'argent. */
+export function toolInfo(tool: Tool, money = true): { title: string; text: string } {
   if (tool.startsWith('place:')) {
     const kind = tool.slice('place:'.length) as ActorKind;
-    const { name, role } = ACTOR_INFO[kind];
-    return { title: `Placer : ${name.toLowerCase()}`, text: `${role} Coût : ${ACTOR_DEFS[kind].cost} €.` };
+    const { name, role, money: pay } = ACTOR_INFO[kind],
+      cat = CATEGORY_INFO[CATEGORY[kind]];
+    return {
+      title: `Placer : ${name.toLowerCase()}`,
+      text: `${cat.name} : ${cat.text}. ${role}${money ? `${pay ? ` ${pay}` : ''} Coût : ${ACTOR_DEFS[kind].cost} €.` : ''}`,
+    };
   }
   switch (tool) {
     case 'route':
       return {
         title: 'Tracer une route',
-        text: `Glisse entre deux bâtiments ou routes. Les routes sont à double sens et les camions choisissent leur chemin. Si une route proche peut servir, le tracé s’y branche au lieu de tout reconstruire. Sur l’eau : un pont, bien plus cher. Croiser une route : un carrefour (${CROSS_COST} €). Les camions ralentissent aux embranchements.`,
+        text: `Glisse entre deux bâtiments ou routes. Les routes sont à double sens et les camions choisissent leur chemin. Si une route proche peut servir, le tracé s’y branche au lieu de tout reconstruire. ${money ? `Sur l’eau : un pont, bien plus cher. Croiser une route : un carrefour (${CROSS_COST} €).` : 'Croiser une route fait un carrefour.'} Les camions ralentissent aux embranchements.`,
       };
     case 'upgrade':
       return {
         title: 'Améliorer',
-        text: `Touche un acteur pour monter son niveau (jusqu’au niveau ${MAX_LEVEL}) : il traite plus vite. Coût : ${UPGRADE_RATIO * 100} % de la valeur du bâtiment (achat et améliorations déjà payées), affiché au survol. Sans effet sur les quartiers et les décharges.`,
+        text: `Touche un acteur pour monter son niveau (jusqu’au niveau ${MAX_LEVEL}) : il traite plus vite, et ses pannes durent ${OUTAGE.levelCut * 100} % de moins par niveau. Coût : ${UPGRADE_RATIO * 100} % de la valeur du bâtiment (achat et améliorations déjà payées), affiché au survol. Sans effet sur les quartiers et les décharges.`,
       };
     case 'renovate':
       return {
         title: 'Rénover',
-        text: `Touche un acteur pour vider ses files d’attente en urgence (les paquets sont perdus). Coût : ${RENOVATE_COST} €.`,
+        text: `Touche un acteur pour vider ses files d’attente en urgence (les paquets sont perdus).${money ? ` Coût : ${RENOVATE_COST} €.` : ''}`,
       };
     case 'priority':
       return {
@@ -130,7 +203,7 @@ export function toolInfo(tool: Tool): { title: string; text: string } {
     case 'demolish':
       return {
         title: 'Démolir un bâtiment',
-        text: `Touche un bâtiment pour le raser ; les routes qui passaient par lui restent. Tu récupères ${DEMOLISH_REFUND * 100} % de sa valeur (achat et améliorations) ; les paquets stockés sont perdus. Les quartiers ne se démolissent pas.`,
+        text: `Touche un bâtiment pour le raser ; les routes qui passaient par lui restent.${money ? ` Tu récupères ${DEMOLISH_REFUND * 100} % de sa valeur (achat et améliorations) ;` : ''} Les paquets stockés sont perdus. Les quartiers ne se démolissent pas.`,
       };
     default:
       return {
@@ -160,7 +233,7 @@ export const HELP_PAGES: HelpPage[] = [
     paragraphs: [
       'Tu régules un réseau de recyclage. Les quartiers produisent des déchets sans arrêt : ta mission est de les garder en boucle. Les déchets sont triés, recyclés, transformés en objets neufs qui reviennent aux quartiers, et le cycle recommence.',
       'Deux jauges comptent : le budget (€), rempli par les recycleurs, fabricants et réparateurs (les « +€ » sur le plateau ; touche le budget pour le détail), et l’indice de circularité (%), la part des déchets réellement recyclés ou réparés sur la dernière minute.',
-      'La partie s’arrête si un quartier déborde plus de 5 secondes, ou si le budget passe sous zéro. Le score est le temps tenu, puis l’indice.',
+      'La partie s’arrête si un quartier déborde plus de 5 secondes, ou si le budget passe sous zéro. Le score est le temps tenu, puis l’indice. En campagne, chaque mission fixe un objectif, affiché en haut : l’atteindre gagne la mission.',
     ],
   },
   {
@@ -201,14 +274,14 @@ export const HELP_PAGES: HelpPage[] = [
     title: 'Les acteurs',
     subtitle: '1/2',
     backdrop: 'ACTEURS',
-    actors: ['quartier', 'tri', 'recycleur'],
+    actors: ['quartier', 'tri', 'recycleur', 'fabricant', 'reparateur'],
   },
   {
     layout: 'actors',
     title: 'Les acteurs',
     subtitle: '2/2',
     backdrop: 'CIRCUIT',
-    actors: ['fabricant', 'reparateur', 'decharge', 'garage'],
+    actors: ['decharge', 'garage', 'ambassade', 'ressourcerie', 'atelier'],
   },
   {
     layout: 'tools',

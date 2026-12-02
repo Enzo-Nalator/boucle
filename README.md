@@ -8,9 +8,34 @@ Un seul moteur ; chaque mode est un **scénario** (`src/scenarios.ts`) : carte, 
 certains indestructibles), arrivée des quartiers, prix éventuels et condition de réussite.
 
 - **Réseau infini** : trois cartes (plaine, rivière, lacs), rien au départ, jusqu'au débordement ou à la faillite.
-- **Campagne, mission 1** : une boucle et une base incomplète. Condition de réussite à définir.
+- **Campagne, mission 1 (tutoriel)** : une boucle à pans coupés, un quartier qui n'émet que du plastique, un centre
+  de tri déjà relié, aucun événement. Des fenêtres d'explication (le temps s'arrête) guident trois étapes
+  d'objectifs : un recycleur relié qui recycle 5 déchets ; un fabricant relié qui fabrique 10 objets ; puis arrivent
+  les déchets sales et très sales : en jeter 1 très sale (il en arrive au moins un toutes les 20 s), en laver 3
+  sales, et construire puis relier une ambassade du tri (un bâtiment de soutien, à 0:30). La décharge n'est jamais
+  nommée comme à construire : au joueur de la trouver. La barre ne propose que recycleur, fabricant, décharge et
+  ambassade.
+- **Campagne, mission 2 (trier et réparer)** : la boucle de fin de mission 1 tourne déjà, avec un peu de saleté et
+  une décharge. Étape 1 : le verre (un recycleur de verre, 5 déchets de verre recyclés) ; étape 2 : les réparables,
+  30 % des déchets (un réparateur, 3 objets réparés ; la ressourcerie en repère davantage) ; étape 3 : trois événements
+  datés, une fenêtre chacun (un quartier tout de suite, le métal à 1 min, deux fois plus de déchets à 2 min), tenir 3
+  minutes.
+- **Missions 1 et 2** : pas d'argent du tout (budget illimité et caché, aucun prix, aucun gain affiché), ni
+  amélioration, ni indice de circularité (%) : ces notions arrivent en mission 3.
+- **Campagne, mission 3 (la rivière)** : l'argent entre en jeu (budget, prix, gains, entretien), présenté dès la
+  première fenêtre. Le quartier sur une rive, toute la boucle sur l'autre. Étape 1 : relier les
+  rives (un pont, 9 fois plus cher qu'une route) puis faire le ménage à 0:30 (vendre la décharge en trop, détruire
+  deux détours qui ne font que des carrefours). Étape 2 : l'argent par minute et l'indice apparaissent, un deuxième
+  quartier arrive, dépasser 100 €/min ; à 0:30, l'alerte sur la faillite. Étape 3 : des pannes chaque minute, de plus
+  en plus graves (1 bâtiment 30 s, puis 3 pendant 40 s, puis 5 pendant 50 s), tenir 3 minutes ; l'atelier de
+  maintenance et l'amélioration (qui apparaît alors, avec un objectif bonus à 0:40) écourtent les pannes.
+- **Familles de bâtiments** : ville (quartier), traitement (tri, recycleur, fabricant, réparateur), élimination
+  (décharge), soutien (garage, ambassade du tri, ressourcerie, atelier de maintenance : ne traitent rien, aident le
+  réseau à tenir, à condition d'être reliés à une route).
+- **Pannes** : 20 s de base ; −20 % par niveau du bâtiment, −25 % par niveau du meilleur atelier de maintenance.
 
 ## Commandes
+
 - `npm install` : installe les dépendances (Node >= 20.9).
 - `npm run dev` : serveur de développement Vite.
 - `npm test` : tests Vitest.
@@ -18,6 +43,7 @@ certains indestructibles), arrivée des quartiers, prix éventuels et condition 
 - `npm run build` : build de production.
 
 ## Organisation
+
 - `src/sim` : simulation pure TypeScript (sans Phaser, DOM ni `Math.random`).
 - `src/scenarios.ts` : les scénarios (données seulement). Une nouvelle mission s'ajoute ici, sans code de jeu.
 - `src/modes/director.ts` : monte un scénario et déclenche ses événements.
@@ -26,9 +52,11 @@ certains indestructibles), arrivée des quartiers, prix éventuels et condition 
 - `docs/superpowers` : spec, plans et retours.
 
 ## Documentation
+
 - Spec : `docs/superpowers/specs/2026-11-02-boucle-gameplay-design.md`
 - Plans : `docs/superpowers/plans/`
 
 ## Statut
+
 M1-M3 terminés (simulation, réseau infini, interface). Campagne (M4) : une première mission en cours de conception.
 Équilibrage (M5) : partiel.
