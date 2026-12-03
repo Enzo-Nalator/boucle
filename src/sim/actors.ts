@@ -1,8 +1,12 @@
+import { BACS, weighted } from './bacs';
+import { dirtFactor, repairChance } from './chances';
 import { ACTOR_DEFS, DT } from './defs';
+import { nextRandom } from './rng';
 import type { Actor, Packet, Res, Tally, World } from './types';
 
-/** Ce qu'un acteur accepte d'un camion. */
-export function accepts(a: Actor, p: Packet): boolean {
+/** Ce qu'un acteur accepte d'un camion ; `bacs` : selon les règles de Trizzycle. */
+export function accepts(a: Actor, p: Packet, bacs = false): boolean {
+  if (bacs) return acceptsBac(a, p);
   switch (a.kind) {
     case 'quartier':
       return p.kind === 'objet';
@@ -21,9 +25,38 @@ export function accepts(a: Actor, p: Packet): boolean {
     case 'ressourcerie':
     case 'atelier':
     case 'bureau':
+    case 'incinerateur':
+    case 'composteur':
+    case 'dechetterie':
       return false;
   }
 }
+
+/** Trizzycle : chaque bac a sa filière ; un réparable ne va qu'au réparateur. */
+function acceptsBac(a: Actor, p: Packet): boolean {
+  if (p.kind === 'objet') return a.kind === 'quartier';
+  if (p.kind === 'matiere') return a.kind === 'fabricant';
+  switch (a.kind) {
+    case 'tri':
+      return p.res === 'jaune';
+    case 'recycleur':
+      return p.res === a.res && !p.reusable;
+    case 'reparateur':
+      return p.reusable;
+    case 'composteur':
+      return p.res === 'bio';
+    case 'dechetterie':
+      return p.res === 'encombrant' && !p.reusable;
+    case 'incinerateur':
+    case 'decharge':
+      return p.res === 'gris';
+    default:
+      return false;
+  }
+}
+
+/** Le déchet tiré du bac jaune est-il une erreur de tri ? Le centre de sensibilisation en réduit la part. */
+const nextRefus = (w: World): boolean => nextRandom(w) < w.contamination * dirtFactor(w);
 
 function tally(w: World, what: Tally, res: Res) {
   w.totals[what]++;
@@ -45,9 +78,26 @@ export function processActor(w: World, a: Actor): void {
     a.credit -= 1;
     const p = a.queue.shift()!;
     const share = p.dirt === 1 ? 0.5 : 1; // un déchet sale rapporte moitié moins
-    const made = (kind: Packet['kind'], repaired = false) =>
-      a.out.push({ id: w.nextId++, res: p.res, kind, dirt: 0, reusable: false, repaired });
-    if (a.kind === 'decharge') {
+    const made = (kind: Packet['kind'], repaired = false, res = p.res, reusable = false) =>
+      a.out.push({ id: w.nextId++, res, kind, dirt: 0, reusable, repaired });
+    if (a.kind === 'tri' && w.bacs) {
+      // le bac jaune séparé : un refus de tri part aux ordures, le reste dans sa matière
+      made('dechet', false, nextRefus(w) ? 'gris' : weighted(w, BACS.jaune));
+    } else if (a.kind === 'dechetterie') {
+      const draw = nextRandom(w),
+        reuse = repairChance(w, BACS.reuse);
+      if (draw < reuse) made('dechet', false, 'encombrant', true);
+      else made('dechet', false, draw < reuse + BACS.metal ? 'metal' : 'gris');
+    } else if (a.kind === 'composteur') {
+      pay(w, a, w.prices.recycle);
+      w.log.push({ t: w.time, ev: 'recycle' });
+      tally(w, 'recycle', p.res);
+      made('objet'); // le compost retourne aux jardins des quartiers
+    } else if (a.kind === 'incinerateur') {
+      pay(w, a, BACS.burn); // un peu d'énergie récupérée, mais rien ne revient
+      w.log.push({ t: w.time, ev: 'leak' });
+      tally(w, 'dump', p.res);
+    } else if (a.kind === 'decharge') {
       pay(w, a, -w.prices.dump);
       w.log.push({ t: w.time, ev: 'leak' });
       tally(w, 'dump', p.res);

@@ -1,4 +1,5 @@
 import type { Actor, Command, Pt, Res, Route, World } from '../sim/types';
+import { recyclables } from '../sim/bacs';
 import type { Tool } from '../ui/store.svelte';
 import { resolve } from '../sim/network';
 import { CATEGORY, DEMOLISH_REFUND } from '../sim/defs';
@@ -40,7 +41,8 @@ export function tapCommand(tool: Tool, p: Pt, w: World, pick: Res | null = null)
     const kind = tool.slice(6) as Extract<Command, { type: 'place' }>['kind'];
     if (kind !== 'recycleur') return { type: 'place', kind, x: p.x, y: p.y };
     const taken = new Set(w.actors.filter(a => a.kind === 'recycleur').map(a => a.res));
-    const res = pick ?? w.activeRes.find(r => !taken.has(r)) ?? w.activeRes[0];
+    const can = recyclables(w),
+      res = pick ?? can.find(r => !taken.has(r)) ?? can[0];
     return { type: 'place', kind, x: p.x, y: p.y, res };
   }
   if (tool === 'delete') {

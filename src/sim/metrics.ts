@@ -30,10 +30,11 @@ export type Money = { recycle: number; fabricate: number; repair: number; upkeep
 export function moneyPerMinute(w: World): Money {
   const k = LOG_WINDOW / Math.min(LOG_WINDOW, Math.max(10, w.time)); // début de partie : au moins 10 s de recul
   const sum = (kind: string) => w.cash.reduce((s, c) => (c.kind === kind && inWindow(w, c.t) ? s + c.v : s), 0) * k;
-  const recycle = sum('recycleur'),
+  // Trizzycle : le composteur recycle, l'incinérateur élimine (il rapporte un peu)
+  const recycle = sum('recycleur') + sum('composteur'),
     fabricate = sum('fabricant'),
     repair = sum('reparateur'),
-    dump = sum('decharge'),
+    dump = sum('decharge') + sum('incinerateur'),
     upkeep = -w.actors.reduce((s, a) => s + (a.offlineUntil > w.time ? 0 : ACTOR_DEFS[a.kind].upkeep), 0) * 60;
   return { recycle, fabricate, repair, upkeep, dump, net: recycle + fabricate + repair + upkeep + dump };
 }

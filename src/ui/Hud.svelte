@@ -4,6 +4,7 @@
   import { countdown, mmss, pct } from './format';
   import { ui } from './store.svelte';
   import { tooltip } from './tipAction';
+  import type { Res } from '../sim/types';
 
   let detail = $state(false);
   const rate = $derived(!ui.hidden.includes('rate'));
@@ -17,17 +18,25 @@
     text: `Sur la dernière minute, déchets produits par les quartiers : ${ui.circ.emit} ; recyclés ou réparés : ${ui.circ.back}. Le reste attend, roule ou est perdu. Les objets rendus aux quartiers comptent comme de nouveaux déchets.`,
   });
   const rows = $derived([
-    ['Recycleurs (paquets recyclés)', ui.money.recycle],
+    [ui.bacs ? 'Recycleurs et composteurs' : 'Recycleurs (paquets recyclés)', ui.money.recycle],
     ['Fabricants (objets produits)', ui.money.fabricate],
     ['Réparateurs (objets réparés)', ui.money.repair],
     ['Entretien des bâtiments', ui.money.upkeep],
-    ['Décharge', ui.money.dump],
+    [ui.bacs ? 'Décharge et incinérateur' : 'Décharge', ui.money.dump],
   ] as const);
+  /** Trizzycle : ce qui manque à chaque bac pour partir. */
+  const MISSING: Partial<Record<Res, string>> = {
+    jaune: 'sans centre de tri',
+    verre: 'sans recycleur de verre',
+    gris: 'sans incinérateur ni décharge',
+    bio: 'sans composteur',
+    encombrant: 'sans déchetterie',
+  };
   // total des lignes telles qu'affichées, pour que l'addition tombe juste (repris d'autman)
   const total = $derived(rows.reduce((s, [, v]) => s + Math.round(v), 0));
 
-  /** Texte de la bulle et explication de chaque événement. */
-  const EVENTS = {
+  /** Texte de la bulle et explication de chaque événement ; Trizzycle parle de bacs et de refus de tri. */
+  const BOUCLE_EVENTS = {
     quartier: [
       'Nouveau quartier',
       'Un quartier apparaît. Relie-le vite : sans route, il déborde en moins d’une minute.',
@@ -40,6 +49,18 @@
     emission: ['Plus de déchets', 'Les quartiers vont produire davantage : renforce ce qui sature.'],
     panne: ['Panne', 'Des bâtiments au hasard s’arrêtent un moment ; un atelier de maintenance raccourcit les pannes.'],
   } as const;
+  const EVENTS = $derived(
+    ui.bacs
+      ? {
+          ...BOUCLE_EVENTS,
+          matiere: ['Nouveau bac', 'Les quartiers vont remplir ce bac : prévois sa filière.'],
+          contamination: [
+            'Plus d’erreurs de tri',
+            'Le bac jaune contiendra plus de refus, que le tri envoie aux ordures : un centre de sensibilisation les réduit.',
+          ],
+        }
+      : BOUCLE_EVENTS,
+  );
   /** Une bulle par événement du prochain moment : une panne peut s'ajouter à un autre. */
   const events = $derived.by(() => {
     const next = ui.next;
@@ -70,7 +91,8 @@
             aria-expanded={rate ? detail : undefined}
             onclick={() => (detail = rate && !detail)}
           >
-            <span class:low={ui.budget < 25}>{Math.round(ui.budget)} €</span>
+            <!-- mode découverte : argent infini ; le détail par minute reste, pour les essais -->
+            <span class:low={ui.budget < 25}>{ui.budget === Infinity ? '∞' : Math.round(ui.budget)} €</span>
             {#if rate}<small class:low={total < 0}>{signed(total)} / min {detail ? '▴' : '▾'}</small>{/if}
           </button>
           {#if detail && rate}
@@ -118,15 +140,22 @@
     </div>
     {#if ui.show.details}
       <div class="legend" data-no-build>
-        {#each ui.materials as m (m.res)}
+        {#each ui.bins as b (b.res)}
+          <span class="chip" class:missing={!b.covered}>
+            <i style="background:{RES_CSS[b.res]}"></i>{RES_NAME[b.res]}{b.covered ? '' : ` : ${MISSING[b.res]}`}
+          </span>
+        {/each}
+        <!-- Trizzycle : le verre a déjà sa pastille de bac -->
+        {#each ui.materials.filter(m => !ui.bins.some(b => b.res === m.res)) as m (m.res)}
           <span class="chip" class:missing={!m.covered}>
             <i style="background:{RES_CSS[m.res]}"></i>{RES_NAME[m.res]}{m.covered ? '' : ' : sans recycleur'}
           </span>
         {/each}
         <span class="chip">■ déchet → ● matière → ▲ objet</span>
         <!-- taux des déchets neufs ; pas de saleté (début du tutoriel) : rien à signaler -->
-        {#if ui.contamination > 0}<span class="chip">● sale : {pct(ui.contamination)}</span>{/if}
-        {#if ui.veryDirty > 0}
+        {#if ui.bacs}<span class="chip">refus de tri : {pct(ui.contamination)}</span>
+        {:else if ui.contamination > 0}<span class="chip">● sale : {pct(ui.contamination)}</span>{/if}
+        {#if ui.veryDirty > 0 && !ui.bacs}
           <span class="chip" class:missing={!ui.dumped}>
             ✖ très sale : {pct(ui.veryDirty)}{ui.dumped ? '' : ' : sans décharge'}
           </span>

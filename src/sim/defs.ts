@@ -67,7 +67,7 @@ export const URBA: {
   maxRepair: number;
 } = {
   radius: 220,
-  weight: { tri: 1, recycleur: 1, fabricant: 0.5, decharge: 2 },
+  weight: { tri: 1, recycleur: 1, fabricant: 0.5, decharge: 2, incinerateur: 2, composteur: 0.5, dechetterie: 1 },
   emit: 0.5,
   dirt: 1,
   max: 3,
@@ -97,6 +97,9 @@ export const CATEGORY: Record<ActorKind, Category> = {
   ressourcerie: 'soutien',
   atelier: 'soutien',
   bureau: 'soutien',
+  composteur: 'traitement',
+  dechetterie: 'traitement',
+  incinerateur: 'elimination',
 };
 
 // entretien allégé de 20 % quand les déchets se sont mis à s'arrêter plus longtemps dans chaque bâtiment (DWELL)
@@ -112,6 +115,10 @@ export const ACTOR_DEFS: Record<ActorKind, { capacity: number; rate: number; cos
   ressourcerie: { capacity: 0, rate: 0, cost: 40, upkeep: 0.12 },
   atelier: { capacity: 0, rate: 0, cost: 50, upkeep: 0.2 },
   bureau: { capacity: 0, rate: 0, cost: 55, upkeep: 0.2 },
+  // Trizzycle seulement
+  composteur: { capacity: 8, rate: 0.8, cost: 35, upkeep: 0.2 },
+  dechetterie: { capacity: 8, rate: 1, cost: 45, upkeep: 0.24 },
+  incinerateur: { capacity: 12, rate: 2, cost: 60, upkeep: 0.32 },
 };
 
 export const PRICES: Prices = {

@@ -96,6 +96,9 @@ const NAME: Record<ActorKind, string> = {
   ressourcerie: 'une ressourcerie',
   atelier: 'un atelier de maintenance',
   bureau: 'un bureau d’urbanisme',
+  incinerateur: 'un incinérateur',
+  composteur: 'un composteur',
+  dechetterie: 'une déchetterie',
 };
 
 const RES_LABEL: Record<Res, string> = {
@@ -104,6 +107,9 @@ const RES_LABEL: Record<Res, string> = {
   metal: 'métal',
   bio: 'bio',
   papier: 'papier',
+  jaune: 'bac jaune',
+  gris: 'ordures',
+  encombrant: 'encombrants',
 };
 const of = (res?: Res) => (res ? ` de ${RES_LABEL[res]}` : '');
 

@@ -13,6 +13,7 @@ import {
   REPAIR_REVENUE,
   ROUTE_COST_PER_PX,
 } from './sim/defs';
+import { BACS } from './sim/bacs';
 import { MAPS, type MapId } from './sim/maps';
 import type { Feature, Stage } from './sim/objectives';
 import { UPGRADE_RATIO } from './sim/value';
@@ -65,6 +66,19 @@ export const infini = (map: MapId): Scenario => ({
   roads: [],
   quartiers: 'random',
   stages: [],
+});
+
+/**
+ * Trizzycle, le jeu parallèle (Réseau infini seulement) : les quartiers remplissent des bacs (jaune, verre, ordures,
+ * puis biodéchets et encombrants) ; le bac jaune passe obligatoirement par le centre de tri.
+ */
+export const trizzycle = (map: MapId): Scenario => ({
+  ...infini(map),
+  id: 'trizzycle',
+  budget: MAPS[map].budget + 150, // un tri et trois recycleurs avant le premier euro
+  res: ['jaune', 'verre', 'gris'],
+  // pas de saleté : la contamination devient la part de refus du bac jaune ; seuls les encombrants sont réparables
+  set: { bacs: true, contamination: BACS.refus, veryDirty: 0, repairable: 0, returnRepairable: 0 },
 });
 
 // Mission 1 : le tutoriel. Une boucle à pans coupés (routes à 45°), un quartier qui n'émet que du plastique propre, un

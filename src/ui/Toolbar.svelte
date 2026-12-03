@@ -10,11 +10,11 @@
 
   const money = $derived(!ui.hidden.includes('money'));
   const groups = $derived(
-    toolGroups(ui.build ?? undefined, ui.hidden.includes('upgrade') ? ['upgrade'] : []).map(g => ({
+    toolGroups(ui.build ?? undefined, ui.hidden.includes('upgrade') ? ['upgrade'] : [], ui.bacs).map(g => ({
       name: g.name,
       tools: g.tools.map(tool => ({
         tool,
-        label: toolInfo(tool).title,
+        label: toolInfo(tool, true, false, ui.bacs).title,
         cost: tool.startsWith('place:') ? ACTOR_DEFS[tool.slice('place:'.length) as ActorKind].cost : undefined,
       })),
     })),
@@ -50,10 +50,10 @@
                 aria-pressed={ui.tool === t.tool}
                 onclick={() => (ui.tool = ui.tool === t.tool ? 'route' : t.tool)}
                 class:named={ui.show.names}
-                use:tooltip={toolInfo(t.tool, money, ui.urbanisme)}
+                use:tooltip={toolInfo(t.tool, money, ui.urbanisme, ui.bacs)}
               >
                 <svg viewBox="0 0 24 24" aria-hidden="true">{@html toolIcon(t.tool)}</svg>
-                {#if ui.show.names}<span class="name">{toolLabel(t.tool)}</span>{/if}
+                {#if ui.show.names}<span class="name">{toolLabel(t.tool, ui.bacs)}</span>{/if}
                 {#if money && t.cost !== undefined}<span class="cost">{t.cost}</span>{/if}
               </button>
             {/each}

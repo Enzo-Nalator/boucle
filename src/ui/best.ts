@@ -3,6 +3,14 @@ type Store = Pick<Storage, 'getItem' | 'setItem'>;
 export const BEST_KEY = 'boucle:best:endless';
 /** Un meilleur score par carte ; la plaine garde la clé d'origine. */
 export const bestKey = (map: string): string => (map === 'plaine' ? BEST_KEY : `${BEST_KEY}:${map}`);
+/**
+ * Clé du record d'une partie : par carte en Réseau infini (et dans Trizzycle), par mission en campagne ; le mode
+ * découverte (argent infini) a ses propres records.
+ */
+export const recordKey = (scenario: string, map: string, discovery = false): string => {
+  const key = bestKey(scenario === 'infini' ? map : scenario === 'trizzycle' ? `trizzycle:${map}` : scenario);
+  return discovery && !scenario.startsWith('mission') ? `${key}:decouverte` : key;
+};
 
 export const isBetter = (a: Best, b: Best | null): boolean =>
   !b || a.time > b.time || (a.time === b.time && a.index > b.index);

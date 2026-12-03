@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { createEndless, MAX_QUARTIERS, SPAWN } from '../../src/modes/director';
+import { createEndless, MAX_QUARTIERS, roomFor, SPAWN } from '../../src/modes/director';
+import { applyCommand } from '../../src/sim/world';
 import { inWater, MAP_IDS } from '../../src/sim/maps';
 import { DT, OUTAGE } from '../../src/sim/defs';
 
@@ -64,6 +65,28 @@ describe('directeur mode A', () => {
     expect(quartiers(e)).toBe(MAX_QUARTIERS);
     advanceTo(e, 1501);
     expect(quartiers(e)).toBe(MAX_QUARTIERS);
+  });
+  it('carte pleine : pas de quartier annoncé, les quartiers produisent plus ; une place libre suffit', () => {
+    const fill = (hole?: { x: number; y: number }) => {
+      const e = createEndless(1),
+        w = e.world;
+      w.budget = Infinity;
+      for (let y = 0; y <= 720; y += 70)
+        for (let x = 0; x <= 1280; x += 70)
+          if (!hole || Math.hypot(x - hole.x, y - hole.y) > 160)
+            applyCommand(w, { type: 'place', kind: 'decharge', x, y });
+      return e;
+    };
+    const full = fill();
+    expect(roomFor(full.world)).toBeNull();
+    expect(full.nextEvent()!.kind).toBe('emission');
+    advanceTo(full, 61);
+    expect([quartiers(full), full.world.emitRate]).toEqual([1, 0.5 * 1.2]);
+
+    const one = fill({ x: 900, y: 500 });
+    expect(one.nextEvent()!.kind).toBe('quartier');
+    advanceTo(one, 61);
+    expect([quartiers(one), one.world.emitRate]).toEqual([2, 0.5]);
   });
   it('apparitions au hasard sur toute la carte, toujours au sec et dans la zone', () => {
     for (const map of MAP_IDS) {

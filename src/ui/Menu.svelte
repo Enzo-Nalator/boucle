@@ -38,7 +38,21 @@
 
 {#if ui.screen === 'menu'}
   <div class="panel" role="dialog" aria-modal="true" aria-labelledby="menu-title" inert={helpOpen}>
-    <h1 id="menu-title">Boucle !</h1>
+    <h1 id="menu-title">{ui.game === 'trizzycle' ? 'Trizzycle' : 'Boucle !'}</h1>
+    {#if !campaign}
+      <!-- deux jeux sur le même site : Boucle !, et sa version parallèle aux bacs de tri -->
+      <div class="games" role="group" aria-label="Choisir le jeu">
+        <button type="button" class="game" aria-pressed={ui.game === 'boucle'} onclick={() => (ui.game = 'boucle')}
+          >Boucle !</button
+        >
+        <button
+          type="button"
+          class="game"
+          aria-pressed={ui.game === 'trizzycle'}
+          onclick={() => (ui.game = 'trizzycle')}>Trizzycle</button
+        >
+      </div>
+    {/if}
     {#if campaign}
       <h2>Campagne</h2>
       <div class="missions" role="group" aria-label="Choisir une mission">
@@ -90,8 +104,20 @@
         {/each}
       </div>
       <p>{MAPS[ui.map].hint}</p>
-      <button type="button" class="primary" use:focus onclick={() => play('infini')}>Réseau infini</button>
-      <button type="button" onclick={() => (campaign = true)}>Campagne</button>
+      <label class="discovery">
+        <input type="checkbox" bind:checked={ui.discovery} />
+        Mode découverte : argent infini (Réseau infini)
+      </label>
+      {#if ui.game === 'trizzycle'}
+        <p class="pitch">
+          Les quartiers remplissent leurs bacs : le jaune passe par le centre de tri, le verre file au recycleur, les
+          ordures brûlent ou s’enfouissent ; puis viennent les biodéchets et les encombrants.
+        </p>
+        <button type="button" class="primary" use:focus onclick={() => play('trizzycle')}>Réseau infini</button>
+      {:else}
+        <button type="button" class="primary" use:focus onclick={() => play('infini')}>Réseau infini</button>
+        <button type="button" onclick={() => (campaign = true)}>Campagne</button>
+      {/if}
       <button type="button" bind:this={helpButton} onclick={() => (helpOpen = true)}>Aide</button>
     {/if}
   </div>
@@ -136,6 +162,38 @@
   }
   h2 {
     margin: 0;
+  }
+  .games {
+    display: flex;
+    gap: 8px;
+    margin-top: -12px;
+  }
+  .game {
+    min-width: 140px;
+    min-height: 44px;
+    font-size: 17px;
+  }
+  .game[aria-pressed='true'] {
+    background: #2b2f36;
+    color: #f4f1ea;
+  }
+  .discovery {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .discovery input {
+    width: 22px;
+    height: 22px;
+    accent-color: #2b2f36;
+  }
+  .pitch {
+    max-width: 560px;
+    font-size: 15px;
+    opacity: 0.85;
   }
   .maps {
     display: flex;

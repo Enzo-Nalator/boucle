@@ -20,7 +20,8 @@ import type { ActorKind } from '../sim/types';
 import { OUTAGE_FROM } from '../modes/director';
 import { MAX_LEVEL, RENOVATE_COST, UPGRADE_RATIO } from '../sim/world';
 import type { Tool } from './store.svelte';
-import { ACTOR_LABEL } from '../render/theme';
+import { actorLabel } from '../render/theme';
+import { BACS } from '../sim/bacs';
 
 const fr = (n: number): string => String(n).replace('.', ',');
 
@@ -28,10 +29,8 @@ const fr = (n: number): string => String(n).replace('.', ',');
  * `money` : ce que le bâtiment rapporte ou coûte à l'usage, omis quand la mission cache l'argent ; `urba` : son effet
  * sur les quartiers proches, quand l'urbanisme est actif.
  */
-export const ACTOR_INFO: Record<
-  ActorKind,
-  { name: string; role: string; money?: string; urba?: string; inputs: string; outputs: string }
-> = {
+type ActorInfo = { name: string; role: string; money?: string; urba?: string; inputs: string; outputs: string };
+export const ACTOR_INFO: Record<ActorKind, ActorInfo> = {
   quartier: {
     name: 'Quartier',
     role: 'Produit des déchets en continu et reçoit les objets neufs, qui redeviennent des déchets une minute plus tard. Il déborde si sa file reste pleine plus de 5 secondes : c’est la défaite.',
@@ -107,7 +106,69 @@ export const ACTOR_INFO: Record<
     inputs: 'déchets très sales',
     outputs: 'rien (perte)',
   },
+  // Trizzycle seulement
+  composteur: {
+    name: 'Composteur',
+    role: 'Transforme les biodéchets (bac marron) en compost, renvoyé aux jardins des quartiers : une boucle courte, sans tri ni fabricant.',
+    money: `Paie ${fr(RECYCLE_REVENUE)} € par paquet composté.`,
+    urba: 'Urbanisme : gêne un peu les quartiers proches (zone rouge pendant la pose).',
+    inputs: 'biodéchets',
+    outputs: 'compost',
+  },
+  dechetterie: {
+    name: 'Déchetterie',
+    role: `Reçoit les encombrants et les sépare : ${BACS.reuse * 100} % de réparables (✚, pour le réparateur ; la ressourcerie en repère davantage), ${BACS.metal * 100} % de ferraille (pour le recycleur de métal), le reste aux ordures.`,
+    urba: 'Urbanisme : gêne les quartiers proches (zone rouge pendant la pose).',
+    inputs: 'encombrants',
+    outputs: 'réparables, ferraille, ordures',
+  },
+  incinerateur: {
+    name: 'Incinérateur',
+    role: 'Brûle les ordures (bac gris et refus de tri) et en tire un peu d’énergie. Rien ne revient : l’indice de circularité n’y gagne rien.',
+    money: `Rapporte ${fr(BACS.burn)} € par paquet brûlé.`,
+    urba: 'Urbanisme : gêne beaucoup les quartiers proches (zone rouge pendant la pose).',
+    inputs: 'ordures',
+    outputs: 'énergie (la matière est perdue)',
+  },
 };
+
+/** Trizzycle : ce qui change dans la fiche des bâtiments que les deux jeux partagent. */
+const TRIZZY_INFO: Partial<Record<ActorKind, Partial<ActorInfo>>> = {
+  quartier: {
+    role: 'Remplit ses bacs en continu : jaune (emballages et papiers), verre, ordures, puis biodéchets et encombrants. Reçoit les objets neufs et le compost, qui reviennent dans un bac une minute plus tard. Il déborde si sa file reste pleine plus de 5 secondes : c’est la défaite.',
+    outputs: 'bacs',
+  },
+  tri: {
+    role: `Indispensable : lui seul ouvre le bac jaune. Il en sort du papier-carton, du plastique et du métal, chacun pour son recycleur, et écarte les refus de tri (${BACS.refus * 100} % au départ), envoyés aux ordures.`,
+    inputs: 'bac jaune',
+    outputs: 'papier, plastique, métal, refus',
+  },
+  recycleur: {
+    role: 'Ne traite qu’une seule matière, choisie avant de le poser : papier, plastique ou métal (sortis du tri ou de la déchetterie), ou verre, que les quartiers livrent directement. Produit de la matière recyclée.',
+    money: `Paie ${fr(RECYCLE_REVENUE)} € par paquet.`,
+  },
+  reparateur: {
+    role: 'Répare les encombrants réutilisables (✚) que sort la déchetterie, en objets renvoyés aux quartiers, qui tiennent deux fois plus longtemps.',
+    money: `${fr(REPAIR_REVENUE)} € par objet.`,
+    inputs: 'encombrants réutilisables',
+  },
+  ambassade: {
+    name: 'Centre de sensibilisation',
+    role: `Ses animateurs apprennent aux habitants à bien trier : par niveau, ${AMBASSADE.cut * 100} % d’erreurs de tri en moins dans le bac jaune (seul le meilleur centre compte). Ne traite rien, mais doit être relié à une route.`,
+    outputs: 'moins de refus de tri',
+  },
+  ressourcerie: {
+    role: `Repère dans les encombrants ce qui peut encore servir : par niveau, +${RESSOURCERIE.boost * 100} points de réparables à la déchetterie (seule la meilleure compte). Ne traite rien, mais doit être reliée à une route.`,
+  },
+  decharge: {
+    role: 'Enfouit les ordures (bac gris et refus de tri), sans limite : moins chère à bâtir qu’un incinérateur, mais chaque paquet coûte.',
+    inputs: 'ordures',
+  },
+};
+
+/** Fiche d'un bâtiment, dans Boucle ! ou dans Trizzycle (`bacs`). */
+export const actorInfo = (kind: ActorKind, bacs = false): ActorInfo =>
+  bacs ? { ...ACTOR_INFO[kind], ...TRIZZY_INFO[kind] } : ACTOR_INFO[kind];
 
 export const CATEGORY_INFO: Record<Category, { name: string; text: string }> = {
   ville: { name: 'Ville', text: 'produit les déchets et reçoit les objets' },
@@ -173,13 +234,22 @@ export const ALL_TOOLS: Tool[] = [
   'demolish',
 ];
 
+/** Outils de Trizzycle : ceux de Boucle !, plus ses bâtiments propres, chacun à la fin de sa famille. */
+export const TRIZZY_TOOLS: Tool[] = ALL_TOOLS.flatMap((t): Tool[] =>
+  t === 'place:reparateur'
+    ? [t, 'place:composteur', 'place:dechetterie']
+    : t === 'place:decharge'
+      ? [t, 'place:incinerateur']
+      : [t],
+);
+
 /**
  * Outils de la barre, rangés par groupe : la route, une famille de bâtiments chacune, puis les actions. `build` : les
- * bâtiments constructibles (tous si absent) ; `without` : outils cachés.
+ * bâtiments constructibles (tous si absent) ; `without` : outils cachés ; `bacs` : ceux de Trizzycle.
  */
-export function toolGroups(build?: ActorKind[], without: Tool[] = []): { name: string; tools: Tool[] }[] {
+export function toolGroups(build?: ActorKind[], without: Tool[] = [], bacs = false): { name: string; tools: Tool[] }[] {
   const groups: { name: string; tools: Tool[] }[] = [];
-  for (const tool of ALL_TOOLS) {
+  for (const tool of bacs ? TRIZZY_TOOLS : ALL_TOOLS) {
     const kind = tool.startsWith('place:') ? (tool.slice('place:'.length) as ActorKind) : null;
     if ((kind && build && !build.includes(kind)) || without.includes(tool)) continue;
     const name = kind ? CATEGORY_INFO[CATEGORY[kind]].name : tool === 'route' ? 'Routes' : 'Actions';
@@ -198,19 +268,19 @@ const ACTION_LABEL: Record<Exclude<Tool, `place:${string}`>, string> = {
   demolish: 'Démolir',
 };
 /** Nom court d'un outil, sous son bouton : celui du bâtiment sur le plateau, ou de l'action. */
-export const toolLabel = (tool: Tool): string =>
+export const toolLabel = (tool: Tool, bacs = false): string =>
   tool.startsWith('place:')
-    ? ACTOR_LABEL[tool.slice('place:'.length) as ActorKind]
+    ? actorLabel(tool.slice('place:'.length) as ActorKind, bacs)
     : ACTION_LABEL[tool as keyof typeof ACTION_LABEL];
 
 /**
  * Titre et texte de l’infobulle d’un outil de la barre d’actions ; `money` faux : sans un mot d'argent ; `urba` : avec
  * l'effet du bâtiment sur les quartiers proches.
  */
-export function toolInfo(tool: Tool, money = true, urba = false): { title: string; text: string } {
+export function toolInfo(tool: Tool, money = true, urba = false, bacs = false): { title: string; text: string } {
   if (tool.startsWith('place:')) {
     const kind = tool.slice('place:'.length) as ActorKind;
-    const { name, role, money: pay, urba: near } = ACTOR_INFO[kind],
+    const { name, role, money: pay, urba: near } = actorInfo(kind, bacs),
       cat = CATEGORY_INFO[CATEGORY[kind]];
     return {
       title: `Placer : ${name.toLowerCase()}`,

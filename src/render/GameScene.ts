@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { createRun, type Endless } from '../modes/director';
-import { CAMPAIGN, infini, type Scenario } from '../scenarios';
+import { CAMPAIGN, infini, trizzycle, type Scenario } from '../scenarios';
+import { FILIERE, recyclables } from '../sim/bacs';
 import { DT, URBA } from '../sim/defs';
 import { circularityCounts, moneyPerMinute } from '../sim/metrics';
 import { dirtFactor, repairChance } from '../sim/step';
@@ -8,17 +9,23 @@ import { nuisance } from '../sim/urba';
 import { RES_NAME } from '../ui/buildings';
 import type { ActorKind, Command, Pt } from '../sim/types';
 import type { Note } from '../sim/objectives';
-import { bestKey, browserStorage, saveBest } from '../ui/best';
+import { browserStorage, recordKey, saveBest } from '../ui/best';
 import { planRoute, refusal } from '../sim/world';
 import { resolve } from '../sim/network';
 import { START_EVENT, ui } from '../ui/store.svelte';
 import { dragVerdict, hoverInfo, routeCommand, tapCommand, type DragInfo } from './input';
 import { snap45 } from './layout';
 import { INK } from './theme';
+import { MAP_H, MAP_W } from '../sim/maps';
 import { buildingBox, vec, WorldView } from './WorldView';
 
-/** Scénario choisi au menu. */
-const scenario = (): Scenario => CAMPAIGN.find(s => s.id === ui.scenario) ?? infini(ui.map);
+/** Scénario choisi au menu ; en mode découverte, le Réseau infini a un budget infini. */
+function scenario(): Scenario {
+  const mission = CAMPAIGN.find(s => s.id === ui.scenario);
+  if (mission) return mission;
+  const s = ui.scenario === 'trizzycle' ? trizzycle(ui.map) : infini(ui.map);
+  return ui.discovery ? { ...s, budget: Infinity } : s;
+}
 
 export class GameScene extends Phaser.Scene {
   endless!: Endless;
@@ -49,6 +56,14 @@ export class GameScene extends Phaser.Scene {
     this.game.events.on(START_EVENT, this.startGame, this);
     this.events.once('shutdown', () => this.game.events.off(START_EVENT, this.startGame, this));
     this.view = new WorldView(this);
+    // tout l'écran est au jeu : la carte au plus grand qui tienne, au centre ; l'eau déborde jusqu'aux bords
+    const frame = () =>
+      this.cameras.main
+        .setZoom(Math.min(this.scale.width / MAP_W, this.scale.height / MAP_H))
+        .centerOn(MAP_W / 2, MAP_H / 2);
+    frame();
+    this.scale.on('resize', frame);
+    this.events.once('shutdown', () => this.scale.off('resize', frame));
     this.preview = this.add.graphics().setDepth(1);
     this.price = this.add
       .text(0, 0, '', {
@@ -61,29 +76,31 @@ export class GameScene extends Phaser.Scene {
       .setOrigin(0.5)
       .setDepth(2)
       .setVisible(false);
+    // la caméra cadre la carte au zoom de l'écran : on travaille en coordonnées de la carte, pas de l'écran
+    const at = (p: Phaser.Input.Pointer): Pt => ({ x: p.worldX, y: p.worldY });
     this.input.on('pointerdown', (p: Phaser.Input.Pointer) => {
       const w = this.endless.world;
       if (ui.screen !== 'play' || ui.paused || w.over || this.drag) return; // un second pointeur n'écrase pas un tracé en cours
       if (ui.tool === 'route') {
-        const start = resolve(w, p);
+        const start = resolve(w, at(p));
         if (start) this.drag = { start, info: { pointerId: p.id, tool: ui.tool } };
-        this.pointer = { x: p.x, y: p.y };
+        this.pointer = at(p);
         return;
       }
-      const c = tapCommand(ui.tool, p, w, ui.pick);
+      const c = tapCommand(ui.tool, at(p), w, ui.pick);
       if (this.submit(c) && c?.type === 'place') {
         ui.pick = null; // on repasse à la matière qui manque
         ui.tool = 'route'; // l'outil se relâche : un appui de trop ne pose rien (tablette)
       }
     });
     this.input.on('pointermove', (p: Phaser.Input.Pointer) => {
-      this.hover = p.wasTouch ? null : { x: p.x, y: p.y };
-      if (this.verdict('move', p.id) === 'accept') this.pointer = { x: p.x, y: p.y };
+      this.hover = p.wasTouch ? null : at(p);
+      if (this.verdict('move', p.id) === 'accept') this.pointer = at(p);
     });
     this.input.on('pointerup', (p: Phaser.Input.Pointer) => {
       const v = this.verdict('up', p.id);
       if (v === 'accept') {
-        this.submit(routeCommand(this.endless.world, this.drag!.start, p));
+        this.submit(routeCommand(this.endless.world, this.drag!.start, at(p)));
       }
       if (v !== 'ignore') this.drag = null;
     });
@@ -136,10 +153,16 @@ export class GameScene extends Phaser.Scene {
     const w = this.endless.world,
       news: string[] = [];
     for (const r of w.activeRes.slice(this.seen.res))
-      news.push(`Nouvelle matière : ${RES_NAME[r].toLowerCase()}. Il lui faut son recycleur.`);
+      news.push(
+        w.bacs
+          ? `Nouveau bac : ${RES_NAME[r].toLowerCase()}. Il lui faut sa filière.`
+          : `Nouvelle matière : ${RES_NAME[r].toLowerCase()}. Il lui faut son recycleur.`,
+      );
     if (w.contamination > this.seen.contamination)
       news.push(
-        `Les déchets sont plus souvent sales : ${Math.round(w.contamination * 100)} %. Un centre de tri les lave.`,
+        w.bacs
+          ? `Plus d’erreurs de tri : ${Math.round(w.contamination * 100)} % de refus dans le bac jaune. Un centre de sensibilisation les réduit.`
+          : `Les déchets sont plus souvent sales : ${Math.round(w.contamination * 100)} %. Un centre de tri les lave.`,
       );
     if (w.emitRate > this.seen.emitRate) news.push('Les quartiers produisent maintenant plus de déchets.');
     if (news.length) {
@@ -154,10 +177,19 @@ export class GameScene extends Phaser.Scene {
     ui.dumped = w.actors.some(a => a.kind === 'decharge');
     ui.urbanisme = w.urbanisme;
     ui.annoyed = w.actors.filter(a => a.kind === 'quartier' && nuisance(w, a) > 0.01).length;
-    ui.materials = w.activeRes.map(res => ({
+    ui.materials = recyclables(w).map(res => ({
       res,
       covered: w.actors.some(a => a.kind === 'recycleur' && a.res === res),
     }));
+    ui.bacs = w.bacs;
+    ui.bins = w.bacs
+      ? w.activeRes.map(res => ({
+          res,
+          covered: w.actors.some(a =>
+            res === 'verre' ? a.kind === 'recycleur' && a.res === 'verre' : FILIERE[res]?.includes(a.kind),
+          ),
+        }))
+      : [];
   }
 
   /** Met la commande en file (true), ou explique au joueur pourquoi elle est refusée. */
@@ -308,7 +340,7 @@ export class GameScene extends Phaser.Scene {
       if (ui.hidden.length !== e.hidden().length) ui.hidden = e.hidden(); // une notion vient d'être montrée
       this.publish();
       if (w.over && !ui.popup && !this.notes.length) {
-        ui.best = saveBest(browserStorage, s, bestKey(ui.scenario === 'infini' ? w.map : ui.scenario));
+        ui.best = saveBest(browserStorage, s, recordKey(ui.scenario, w.map, ui.discovery));
         if (w.over === 'victoire' && !ui.completed.includes(ui.scenario)) ui.completed.push(ui.scenario);
         ui.screen = 'over';
       }

@@ -1,4 +1,5 @@
 import { VERY_DIRTY_RATIO } from '../sim/defs';
+import { NEW_BACS } from '../sim/bacs';
 import { nextRandom } from '../sim/rng';
 import { breakDown, step } from '../sim/step';
 import { circularityIndex } from '../sim/metrics';
@@ -10,7 +11,7 @@ import {
   type ObjectiveState,
   type StageEvent,
 } from '../sim/objectives';
-import { addPiece, applyCommand, createWorld } from '../sim/world';
+import { addPiece, applyCommand, createWorld, refusal } from '../sim/world';
 import { infini, type Scenario } from '../scenarios';
 import { distToPolyline } from '../sim/geo';
 import type { Command, Pt, Res, World } from '../sim/types';
@@ -50,6 +51,8 @@ export const TICK = 60;
 const EPS = 1e-6; // tolérance sur w.time (cumul de DT flottants)
 export const OUTAGE_FROM = 300;
 export const NEW_RES: Res[] = ['metal', 'bio', 'papier'];
+/** Prochaine matière (Boucle !) ou prochain bac (Trizzycle) à arriver ; undefined : il n'y en a plus. */
+const newRes = (w: World): Res | undefined => (w.bacs ? NEW_BACS : NEW_RES).find(x => !w.activeRes.includes(x));
 export const CONTAMINATION_STEP = 0.05,
   CONTAMINATION_MAX = 0.4,
   EMIT_FACTOR = 1.2;
@@ -72,7 +75,19 @@ function spawnQuartier(w: World): boolean {
     if (i < 200 && w.routes.some(r => distToPolyline(p, r.points) < 45)) continue;
     if (applyCommand(w, { type: 'place', kind: 'quartier', ...p })) return true;
   }
-  return false;
+  const p = roomFor(w); // le hasard a raté : la première place libre, s'il y en a une
+  return !!p && applyCommand(w, { type: 'place', kind: 'quartier', ...p });
+}
+/** Première place libre pour un quartier en balayant la zone d'apparition, sans hasard ; null : la carte est pleine. */
+export function roomFor(w: World): Pt | null {
+  for (let y = SPAWN.y0; y <= SPAWN.y1; y += 30)
+    for (let x = SPAWN.x0; x <= SPAWN.x1; x += 30)
+      if (
+        !w.actors.some(a => Math.hypot(a.x - x, a.y - y) < 90) &&
+        !refusal(w, { type: 'place', kind: 'quartier', x, y })
+      )
+        return { x, y };
+  return null;
 }
 const CYCLE = ['quartier', 'matiere', 'contamination', 'emission'] as const;
 
@@ -100,6 +115,9 @@ export function createRun(seed: number, scenario: Scenario): Endless {
     slot = 0;
   const full = () =>
     slots ? slot >= slots.length : world.actors.filter(a => a.kind === 'quartier').length >= MAX_QUARTIERS;
+  /** Plus de place sur la carte : le quartier attendu ne vient pas, les quartiers existants produisent plus à la place. */
+  const crowded = () => !slots && !full() && !roomFor(world);
+  const real = <K extends string>(kind: K) => (kind === 'quartier' && crowded() ? 'emission' : kind);
   const arrive = () => {
     if (!slots) return void spawnQuartier(world);
     // un emplacement occupé par le joueur est sauté
@@ -153,10 +171,11 @@ export function createRun(seed: number, scenario: Scenario): Endless {
     const w = world;
     switch (kind) {
       case 'quartier':
-        if (!full()) arrive();
+        if (crowded()) w.emitRate *= EMIT_FACTOR;
+        else if (!full()) arrive();
         break;
       case 'matiere': {
-        const r = NEW_RES.find(x => !w.activeRes.includes(x));
+        const r = newRes(w);
         if (r) w.activeRes.push(r);
         break;
       }
@@ -215,10 +234,10 @@ export function createRun(seed: number, scenario: Scenario): Endless {
       // un événement daté passe avant le cycle ; une simple fenêtre n'en est pas un
       const e = script.find(x => x.kind);
       if (e?.kind) {
-        const res = NEW_RES.find(x => !world.activeRes.includes(x));
+        const res = newRes(world);
         return {
           in: Math.max(0, opened + e.at - world.time),
-          kind: e.kind,
+          kind: real(e.kind),
           ...(e.kind === 'matiere' && res ? { res } : {}),
           outage: false,
         };
@@ -227,7 +246,7 @@ export function createRun(seed: number, scenario: Scenario): Endless {
       for (let k = tick; ; k++) {
         const at = (k + 1) * TICK,
           kind = CYCLE[k % CYCLE.length],
-          res = NEW_RES.find(x => !world.activeRes.includes(x));
+          res = newRes(world);
         const outage = at >= OUTAGE_FROM - EPS && world.actors.some(a => a.kind !== 'quartier');
         // un événement sans effet (plafond atteint) est sauté ; l'émission, elle, monte toujours
         const idle =
@@ -237,7 +256,7 @@ export function createRun(seed: number, scenario: Scenario): Endless {
         if (idle && !outage) continue;
         return {
           in: Math.max(0, at - world.time),
-          kind: idle ? 'panne' : kind,
+          kind: idle ? 'panne' : real(kind),
           ...(kind === 'matiere' && res ? { res } : {}),
           outage,
         };

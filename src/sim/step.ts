@@ -1,6 +1,5 @@
 import {
   ACTOR_DEFS,
-  AMBASSADE,
   ATELIER,
   CROSS_RADIUS,
   CROSS_SLOW,
@@ -8,13 +7,14 @@ import {
   DWELL,
   GARAGE,
   OUTAGE,
-  RESSOURCERIE,
   ROUTE_SPEED,
   TRUCKS_PER_LINK,
 } from './defs';
 import { accepts, processActor } from './actors';
+import { BACS, binOf, FILIERE, weighted } from './bacs';
+import { dirtFactor, repairChance } from './chances';
 import { bestLevel } from './support';
-import { emitFactor, repairBonus, soilFactor } from './urba';
+import { emitFactor, soilFactor } from './urba';
 import { inWindow } from './metrics';
 import { degrees, distancesTo, leave } from './network';
 import { nextRandom } from './rng';
@@ -38,14 +38,7 @@ export function breakDown(w: World, count: number, base?: number): void {
   }
 }
 
-/** Chance qu'un déchet sorte réparable, ressourcerie comprise ; une chance nulle le reste. */
-export const repairChance = (w: World, base: number, q?: Actor): number =>
-  base > 0 ? Math.min(1, base + RESSOURCERIE.boost * bestLevel(w, 'ressourcerie') + (q ? repairBonus(w, q) : 0)) : 0;
-
-/** Part de la saleté qui reste avec la meilleure ambassade du tri en service (1 sans ambassade). */
-export function dirtFactor(w: World): number {
-  return Math.max(0, 1 - AMBASSADE.cut * bestLevel(w, 'ambassade'));
-}
+export { dirtFactor, repairChance };
 
 /** Saleté d'un déchet jeté par un quartier, selon ses chances d'être sale ou directement très sale. */
 function soil(w: World, dirty: number, veryDirty: number): Packet['dirt'] {
@@ -64,9 +57,12 @@ function emit(w: World, a: Actor) {
   a.credit += w.emitRate * emitFactor(w, a) * DT; // urbanisme : un quartier gêné jette plus
   while (a.credit >= 1 - EPS) {
     a.credit -= 1;
-    const res = w.activeRes[Math.floor(nextRandom(w) * w.activeRes.length)];
+    // Trizzycle : un bac, selon sa part ; jamais sale (la contamination y devient les refus du bac jaune)
+    const res = w.bacs
+      ? weighted(w, Object.fromEntries(w.activeRes.map(r => [r, BACS.share[r] ?? 1])))
+      : w.activeRes[Math.floor(nextRandom(w) * w.activeRes.length)];
     const k = soilFactor(w, a);
-    const dirt = soil(w, w.contamination * k, w.veryDirty * k);
+    const dirt = w.bacs ? 0 : soil(w, w.contamination * k, w.veryDirty * k);
     const reusable = nextRandom(w) < repairChance(w, w.repairable, a);
     a.queue.push({ id: w.nextId++, res, kind: 'dechet', dirt, reusable, repaired: false });
     w.log.push({ t: w.time, ev: 'emit' });
@@ -74,9 +70,10 @@ function emit(w: World, a: Actor) {
 }
 
 /** Types de destinataires, du préféré au dernier recours. */
-function tiers(from: Actor, p: Packet): ActorKind[] {
+function tiers(w: World, from: Actor, p: Packet): ActorKind[] {
   if (p.kind === 'matiere') return ['fabricant'];
   if (p.kind === 'objet') return ['quartier'];
+  if (w.bacs) return p.reusable ? ['reparateur'] : (FILIERE[p.res] ?? ['recycleur']);
   if (p.dirt === 2) return ['decharge']; // un très sale file droit à la décharge
   return from.kind === 'quartier' ? ['tri', 'reparateur', 'recycleur'] : ['reparateur', 'recycleur'];
 }
@@ -88,9 +85,9 @@ function tiers(from: Actor, p: Packet): ActorKind[] {
  */
 function choose(w: World, from: Actor, p: Packet): Actor | 'attendre' | null {
   let waiting = false;
-  for (const kind of tiers(from, p)) {
+  for (const kind of tiers(w, from, p)) {
     const reach = w.actors.filter(
-      x => x !== from && x.kind === kind && accepts(x, p) && distancesTo(w, x.id).has(from.id),
+      x => x !== from && x.kind === kind && accepts(x, p, w.bacs) && distancesTo(w, x.id).has(from.id),
     );
     if (!reach.length) continue;
     let best: Actor | null = null,
@@ -117,7 +114,8 @@ function choose(w: World, from: Actor, p: Packet): Actor | 'attendre' | null {
 
 /** Le centre de tri se trompe parfois : le paquet propre part chez un recycleur d'une autre matière. */
 function missort(w: World, tri: Actor, p: Packet, to: Actor): Actor {
-  if (tri.kind !== 'tri' || p.dirt === 2 || nextRandom(w) >= Math.max(0.01, 0.1 - 0.03 * (tri.level - 1))) return to;
+  if (w.bacs || tri.kind !== 'tri' || p.dirt === 2 || nextRandom(w) >= Math.max(0.01, 0.1 - 0.03 * (tri.level - 1)))
+    return to;
   const wrong = w.actors.filter(x => x.kind === 'recycleur' && !accepts(x, p) && distancesTo(w, x.id).has(tri.id));
   return wrong.length ? wrong[Math.floor(nextRandom(w) * wrong.length)] : to;
 }
@@ -163,7 +161,16 @@ function deliver(w: World, dest: Actor, p: Packet) {
   if (dest.kind !== 'quartier') return void dest.queue.push(p);
   dest.returns.push({
     at: w.time + (p.repaired ? 120 : 60),
-    packet: { ...p, id: w.nextId++, kind: 'dechet', dirt: 0, reusable: false, repaired: false }, // décidés au retour
+    // décidés au retour ; Trizzycle : l'objet finit dans son bac (un emballage repart au jaune)
+    packet: {
+      ...p,
+      id: w.nextId++,
+      res: w.bacs ? binOf(p.res) : p.res,
+      kind: 'dechet',
+      dirt: 0,
+      reusable: false,
+      repaired: false,
+    },
   });
 }
 
@@ -191,7 +198,7 @@ function advance(w: World, speed: number) {
       return !!next;
     }
     const dest = w.actors.find(a => a.id === t.to)!;
-    const ok = t.load.filter(p => accepts(dest, p));
+    const ok = t.load.filter(p => accepts(dest, p, w.bacs));
     lose(t.load.length - ok.length); // erreur de tri : refusé à l'arrivée
     t.load = ok;
     while (t.load.length && (dest.kind === 'quartier' || dest.queue.length < ACTOR_DEFS[dest.kind].capacity))

@@ -7,6 +7,9 @@ export const RES_CSS: Record<Res, string> = {
   metal: '#8a94a6',
   bio: '#e08a1e',
   papier: '#d9c84a',
+  jaune: '#ffd000',
+  gris: '#55585f',
+  encombrant: '#9b5de5',
 };
 
 export const RES_NAME: Record<Res, string> = {
@@ -15,6 +18,9 @@ export const RES_NAME: Record<Res, string> = {
   metal: 'Métal',
   bio: 'Bio',
   papier: 'Papier',
+  jaune: 'Bac jaune',
+  gris: 'Ordures',
+  encombrant: 'Encombrants',
 };
 
 const BASE: Record<ActorKind, string> = {
@@ -29,6 +35,9 @@ const BASE: Record<ActorKind, string> = {
   ressourcerie: '#f6d6ec',
   atelier: '#ffd8a8',
   bureau: '#cfeef5',
+  incinerateur: '#f3d0c4',
+  composteur: '#dcefc4',
+  dechetterie: '#e6dcf5',
 };
 
 const r = (x: number, y: number, w: number, h: number, c: string) =>
@@ -122,6 +131,26 @@ function building(kind: ActorKind, res: Res): string {
         [0, 1, 2].flatMap(i => [0, 1].map(j => r(-13 + 9 * j, -8 + 7 * i, 6, 4, '#dfe6ee'))).join('') +
         r(11, 2, 3, 12, '#8a5a3c') +
         '<circle cx="12.5" cy="-2" r="7" fill="#3bb273"/>'
+      );
+    case 'incinerateur': // usine de briques, cheminée, four rougeoyant, flamme
+      return (
+        r(-17, -4, 34, 18, '#8c4a3a') +
+        r(6, -22, 6, 18, '#5b6068') +
+        t('#f08c00', 4, -22, 14, -22, 9, -29) +
+        r(-12, 3, 9, 11, '#f2c94c')
+      );
+    case 'composteur': // bac en lattes de bois, pousses vertes
+      return (
+        r(-16, -2, 32, 16, '#8a5a3c') +
+        [0, 1, 2].map(i => r(-16, 1 + 5 * i, 32, 1.5, '#6b4428')).join('') +
+        '<circle cx="-5" cy="-8" r="6" fill="#3bb273"/><circle cx="6" cy="-10" r="5" fill="#2f9e44"/>'
+      );
+    case 'dechetterie': // quai et trois bennes : encombrants, ordures, ferraille
+      return (
+        r(-19, 9, 38, 5, '#9aa0a6') +
+        r(-18, -3, 11, 12, '#9b5de5') +
+        r(-5.5, -8, 11, 17, '#55585f') +
+        r(7, -3, 11, 12, '#8a94a6')
       );
   }
 }

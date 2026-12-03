@@ -5,10 +5,9 @@ export function createGame(parent: HTMLElement): Phaser.Game {
   const game = new Phaser.Game({
     type: Phaser.AUTO,
     parent,
-    width: 1280,
-    height: 720,
     backgroundColor: '#cfe8b8',
-    scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
+    // le canevas prend toute la fenêtre ; la scène cadre la carte (1280 × 720) avec sa caméra
+    scale: { mode: Phaser.Scale.RESIZE },
     scene: [GameScene],
   });
   if (import.meta.env.DEV) window.__game = game;

@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import type { Actor, Packet, Pt, Route, World } from '../sim/types';
 import { degrees } from '../sim/network';
-import { ACTOR_BASE, ACTOR_LABEL, GREY, GRASS, INK, RES_COLOR, ROAD } from './theme';
+import { ACTOR_BASE, actorLabel, GREY, GRASS, INK, RES_COLOR, ROAD } from './theme';
 import { levelPips, pointAt } from './layout';
 import { ACTOR_DEFS } from '../sim/defs';
 import { inWater, MAP_H, MAP_W, MAPS } from '../sim/maps';
@@ -114,6 +114,24 @@ function building(g: G, a: Actor) {
       rect(g, x + 11, y + 2, 3, 12, 0x8a5a3c);
       g.fillStyle(0x3bb273, 1).fillCircle(x + 12.5, y - 2, 7);
       break;
+    case 'incinerateur': // usine de briques, cheminée, four rougeoyant, flamme
+      rect(g, x - 17, y - 4, 34, 18, 0x8c4a3a);
+      rect(g, x + 6, y - 22, 6, 18, 0x5b6068);
+      tri(g, 0xf08c00, x + 4, y - 22, x + 14, y - 22, x + 9, y - 29);
+      rect(g, x - 12, y + 3, 9, 11, 0xf2c94c);
+      break;
+    case 'composteur': // bac en lattes de bois, pousses vertes
+      rect(g, x - 16, y - 2, 32, 16, 0x8a5a3c);
+      for (let i = 0; i < 3; i++) rect(g, x - 16, y + 1 + 5 * i, 32, 1.5, 0x6b4428);
+      g.fillStyle(0x3bb273, 1).fillCircle(x - 5, y - 8, 6);
+      g.fillStyle(0x2f9e44, 1).fillCircle(x + 6, y - 10, 5);
+      break;
+    case 'dechetterie': // quai et trois bennes : encombrants, ordures, ferraille
+      rect(g, x - 19, y + 9, 38, 5, 0x9aa0a6);
+      rect(g, x - 18, y - 3, 11, 12, RES_COLOR.encombrant);
+      rect(g, x - 5.5, y - 8, 11, 17, RES_COLOR.gris);
+      rect(g, x + 7, y - 3, 11, 12, RES_COLOR.metal);
+      break;
     case 'decharge':
       tri(g, 0x8b7d70, x - 20, y + 14, x + 20, y + 14, x, y - 14);
       tri(g, 0x6e6258, x - 4, y + 14, x + 20, y + 14, x + 6, y - 2);
@@ -209,14 +227,27 @@ export class WorldView {
 
   private water(w: World) {
     const g = this.g,
-      rects = MAPS[w.map].water;
+      v = this.scene.cameras.main.worldView,
+      // l'eau qui touche le bord de la carte continue jusqu'au bord de l'écran : rien ne laisse croire qu'on la contourne
+      x0 = Math.min(0, v.x) - 40,
+      y0 = Math.min(0, v.y) - 40,
+      x1 = Math.max(MAP_W, v.right) + 40,
+      y1 = Math.max(MAP_H, v.bottom) + 40;
+    const rects = MAPS[w.map].water.map(r => {
+      const left = r.x <= 0 ? x0 : r.x,
+        top = r.y <= 0 ? y0 : r.y,
+        right = r.x + r.w >= MAP_W ? x1 : r.x + r.w,
+        bottom = r.y + r.h >= MAP_H ? y1 : r.y + r.h;
+      return { x: left, y: top, w: right - left, h: bottom - top };
+    });
+    const wet = (x: number, y: number) => rects.some(r => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h);
     // berges, puis l'eau, puis les vagues : des rectangles qui se touchent forment une seule étendue
     for (const r of rects) g.fillStyle(0xf2e2b0, 1).fillRoundedRect(r.x - 7, r.y - 7, r.w + 14, r.h + 14, 24);
     for (const r of rects) g.fillStyle(0x6cc4ee, 1).fillRoundedRect(r.x, r.y, r.w, r.h, 18);
     g.lineStyle(3, WHITE, 0.55);
-    for (let y = 30; y < MAP_H; y += 55)
-      for (let x = 18 + ((y / 55) % 2) * 20; x < MAP_W; x += 70)
-        if (inWater(w.map, { x: x - 10, y: y - 20 }) && inWater(w.map, { x: x + 38, y: y + 10 }))
+    for (let y = 30 + 55 * Math.floor((y0 - 30) / 55); y < y1; y += 55)
+      for (let x = 18 + ((y / 55) % 2) * 20 + 70 * Math.floor((x0 - 18) / 70); x < x1; x += 70)
+        if (wet(x - 10, y - 20) && wet(x + 38, y + 10))
           g.lineBetween(x, y, x + 14, y - 5).lineBetween(x + 14, y - 5, x + 28, y);
   }
 
@@ -290,9 +321,9 @@ export class WorldView {
         }
   }
 
-  private label(a: Actor): Phaser.GameObjects.Text {
-    const text =
-      a.kind === 'recycleur' && a.res ? `${ACTOR_LABEL[a.kind]} ${RES_NAME[a.res].toLowerCase()}` : ACTOR_LABEL[a.kind];
+  private label(a: Actor, bacs: boolean): Phaser.GameObjects.Text {
+    const name = actorLabel(a.kind, bacs),
+      text = a.kind === 'recycleur' && a.res ? `${name} ${RES_NAME[a.res].toLowerCase()}` : name;
     let t = this.labels.get(a.id);
     if (t && t.text !== text) t.setText(text); // identifiants réutilisés d'une partie à l'autre
     if (!t) {
@@ -406,7 +437,7 @@ export class WorldView {
         .fillCircle(x, y + 6.5, 1.8);
     }
 
-    const t = this.label(a)
+    const t = this.label(a, w.bacs)
       .setPosition(a.x, labelY + 7.5)
       .setAlpha(alpha)
       .setVisible(details);

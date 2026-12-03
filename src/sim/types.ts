@@ -1,6 +1,7 @@
 import type { MapId } from './maps';
 
-export type Res = 'plastique' | 'verre' | 'metal' | 'bio' | 'papier';
+/** Matières ; Trizzycle ajoute des bacs que les quartiers remplissent : jaune (recyclables), gris (ordures), encombrants. */
+export type Res = 'plastique' | 'verre' | 'metal' | 'bio' | 'papier' | 'jaune' | 'gris' | 'encombrant';
 export type ActorKind =
   | 'quartier'
   | 'tri'
@@ -12,7 +13,10 @@ export type ActorKind =
   | 'ambassade'
   | 'ressourcerie'
   | 'atelier'
-  | 'bureau';
+  | 'bureau'
+  | 'incinerateur'
+  | 'composteur'
+  | 'dechetterie';
 export type Pt = { x: number; y: number };
 export type Tally = 'recycle' | 'fabricate' | 'repair' | 'dump' | 'clean';
 export type Packet = {
@@ -96,6 +100,11 @@ export type World = {
   returnRepairable: number;
   /** Urbanisme : les bâtiments proches d'un quartier le gênent ; un réparateur proche l'aide (voir URBA). */
   urbanisme: boolean;
+  /**
+   * Trizzycle : les quartiers remplissent des bacs (`activeRes`), le centre de tri sépare le bac jaune, et
+   * `contamination` y devient la part des refus de tri (voir bacs.ts). Faux : les règles de Boucle !.
+   */
+  bacs: boolean;
   /** Gains et frais de traitement des 60 dernières secondes (id/kind : l'acteur qui a payé ou coûté). */
   cash: { t: number; id: number; kind: ActorKind; v: number }[];
 };
@@ -112,6 +121,7 @@ export type Settings = Partial<
     | 'repairable'
     | 'returnRepairable'
     | 'urbanisme'
+    | 'bacs'
   >
 >;
 export type Command =

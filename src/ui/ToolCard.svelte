@@ -4,7 +4,9 @@
   import { ui } from './store.svelte';
 
   /** Fiche de l'outil en main (sur tablette, pas de survol) ; rien pour la route, l'outil par défaut. */
-  const info = $derived(ui.tool === 'route' ? null : toolInfo(ui.tool, !ui.hidden.includes('money'), ui.urbanisme));
+  const info = $derived(
+    ui.tool === 'route' ? null : toolInfo(ui.tool, !ui.hidden.includes('money'), ui.urbanisme, ui.bacs),
+  );
 </script>
 
 {#if ui.screen === 'play' && info}

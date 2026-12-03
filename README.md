@@ -60,6 +60,28 @@ certains indestructibles), arrivée des quartiers, prix éventuels et condition 
   panneau Affichage (repliable) : noms sous les outils, légende du haut, noms des bâtiments sur le plateau ; le bord d'un bâtiment passe à l'orange au-delà des deux tiers de sa file, au rouge quand elle est pleine ; un panneau « ! » et des cases cerclées de rouge signalent un paquet dont personne ne veut. La mission 1 apprend l'interface dès son étape 1.
 - **Pannes** : un bâtiment en panne est grisé, avec ses secondes restantes au centre. 20 s de base ; −20 % par niveau du bâtiment, −25 % par niveau du meilleur atelier de maintenance.
 
+## Trizzycle (jeu parallèle)
+
+Choisi au menu à côté de Boucle ! (qui ne change pas), même moteur avec le drapeau `bacs` : Réseau infini seulement,
+sur les quatre cartes, avec son propre record par carte. Les quartiers remplissent des bacs (`src/sim/bacs.ts`) :
+
+| Bac                                                    | Filière                                                                                                                   |
+| ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------- |
+| Jaune (emballages, papiers)                            | Centre de tri obligatoire : papier, plastique, métal (chacun son recycleur) et refus de tri (20 % au départ, aux ordures) |
+| Verre                                                  | Direct au recycleur de verre                                                                                              |
+| Ordures (gris)                                         | Incinérateur (+1 € par paquet, rien ne revient) ou décharge                                                               |
+| Biodéchets (arrivent au 1er événement « nouveau bac ») | Composteur : compost renvoyé aux quartiers                                                                                |
+| Encombrants (au 2e)                                    | Déchetterie : 40 % réparables (réparateur), 30 % ferraille (recycleur de métal), le reste aux ordures                     |
+
+Pas de saleté : l'événement « contamination » augmente les refus de tri, que le centre de sensibilisation (l'ambassade
+du tri de Boucle !) réduit de 25 % par niveau. La ressourcerie rend plus d'encombrants réparables. Un objet rendu
+retombe dans son bac (un emballage au jaune). L'aide (livre) reste celle de Boucle !.
+
+## Mode découverte
+
+Case à cocher au menu, pour le Réseau infini des deux jeux : argent infini (∞ €), mais l'argent par minute et son
+détail restent affichés pour les essais. Ses records sont gardés à part ; la campagne n'est pas concernée.
+
 ## Commandes
 
 - `npm install` : installe les dépendances (Node >= 20.9).

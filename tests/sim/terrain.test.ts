@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DEMOLISH_REFUND, ACTOR_DEFS } from '../../src/sim/defs';
-import { applyCommand, createWorld, planRoute } from '../../src/sim/world';
+import { applyCommand, createWorld, planRoute, refusal } from '../../src/sim/world';
 import { place, link } from '../helpers';
 
 const rich = (map: 'plaine' | 'riviere' | 'ilots' = 'plaine') => Object.assign(createWorld(1, map), { budget: 1000 });
@@ -27,6 +27,15 @@ describe('eau', () => {
     expect(plan.error).toBeNull();
     expect(plan.pieces).toEqual([[at(330, 250), at(540, 300)]]); // tout droit, de biais
     expect(planRoute(w, at(330, 90), at(540, 300)).error).toMatch(/Un pont est droit/);
+  });
+});
+
+describe('bords de la carte', () => {
+  it('on ne construit pas hors de la carte (l’écran peut en montrer plus)', () => {
+    const w = rich();
+    expect(refusal(w, { type: 'place', kind: 'tri', x: 640, y: -60 })).toBe('Hors de la carte');
+    expect(refusal(w, { type: 'place', kind: 'tri', x: 1400, y: 360 })).toBe('Hors de la carte');
+    expect(refusal(w, { type: 'place', kind: 'tri', x: 640, y: 360 })).toBeNull();
   });
 });
 

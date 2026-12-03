@@ -31,6 +31,9 @@ const RECYCLEUR_POS: Record<Res, Pt> = {
   metal: { x: 320, y: 440 },
   bio: { x: 320, y: 510 },
   papier: { x: 320, y: 580 },
+  jaune: { x: 400, y: 300 }, // bacs de Trizzycle : jamais de recycleur, le bot n'y va pas
+  gris: { x: 400, y: 370 },
+  encombrant: { x: 400, y: 440 },
 };
 const TUNING = { fabAt: 100, reserve: 15, triAt: 130, upgradeAt: 100 };
 

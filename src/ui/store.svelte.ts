@@ -40,6 +40,14 @@ export const ui = $state({
   veryDirty: 0,
   /** Chance qu'un déchet neuf soit réparable, ressourcerie comprise (0 : pas de réparables). */
   repairable: 0,
+  /** Jeu choisi au menu : Boucle !, ou Trizzycle (les bacs). */
+  game: 'boucle' as 'boucle' | 'trizzycle',
+  /** Mode découverte (Réseau infini) : argent infini pour essayer sans compter ; ses records sont à part. */
+  discovery: false,
+  /** Partie en cours aux règles de Trizzycle. */
+  bacs: false,
+  /** Trizzycle : bacs en jeu ; `covered` : un bâtiment de sa filière existe. */
+  bins: [] as { res: Res; covered: boolean }[],
   /** Urbanisme actif dans la partie, et nombre de quartiers gênés. */
   urbanisme: false,
   annoyed: 0,

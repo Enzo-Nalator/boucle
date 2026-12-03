@@ -28,6 +28,13 @@ const BUILDING_SVG: Record<ActorKind, string> = {
     '<rect x="3" y="3" width="18" height="3"/><rect x="3" y="7" width="18" height="4"/><path fill-rule="evenodd" d="M4 12 H20 V21 H4 Z M13 14 H17 V21 H13 Z M6 14 H11 V18 H6 Z"/>',
   ambassade:
     '<polygon points="2,9 12,3 22,9"/><rect x="4" y="10" width="3" height="8"/><rect x="10.5" y="10" width="3" height="8"/><rect x="17" y="10" width="3" height="8"/><rect x="2" y="19" width="20" height="2"/>',
+  // Trizzycle
+  incinerateur:
+    '<rect x="3" y="10" width="13" height="10"/><rect x="15" y="5" width="4" height="15"/><polygon points="14,4 20,4 17,0"/>',
+  composteur:
+    '<rect x="3" y="11" width="18" height="9"/><circle cx="9" cy="7" r="4"/><circle cx="15.5" cy="6.5" r="3"/>',
+  dechetterie:
+    '<rect x="2" y="18" width="20" height="2"/><polygon points="2,9 8,9 7,17 3,17"/><polygon points="9,6 15,6 14,17 10,17"/><polygon points="16,9 22,9 21,17 17,17"/>',
 };
 export const actorIcon = (kind: ActorKind): string => BUILDING_SVG[kind];
 
