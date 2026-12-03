@@ -1,6 +1,6 @@
-import { ACTOR_DEFS, DEMOLISH_REFUND, MIN_ACTOR_DISTANCE, PRICES } from './defs';
+import { ACTOR_DEFS, DEMOLISH_REFUND, MIN_ACTOR_DISTANCE, PRICES, REPAIRABLE_SHARE, VERY_DIRTY_RATIO } from './defs';
 import { routeLength } from './geo';
-import { inWater, MAPS, type MapId } from './maps';
+import { inWater, MAP_H, MAP_W, MAPS, type MapId } from './maps';
 import { investedValue, UPGRADE_RATIO } from './value';
 import { addPiece, cleanup, connect, planRoute, removeRoad } from './network';
 import type { ActorKind, Command, World } from './types';
@@ -22,17 +22,30 @@ export function createWorld(seed: number, map: MapId = 'plaine'): World {
     trucks: [],
     activeRes: ['plastique', 'verre'],
     contamination: 0.1,
+    veryDirty: 0.1 * VERY_DIRTY_RATIO,
+    returnDirty: 0, // un objet rendu revient propre, sauf réglage contraire
+    returnVeryDirty: 0,
+    dirtEvery: 0,
+    since: { dirty: 0, veryDirty: 0 },
     emitRate: 0.5,
     log: [],
     over: null,
     cash: [],
     prices: { ...PRICES },
+    earned: 0,
+    totals: { recycle: 0, fabricate: 0, repair: 0, dump: 0, clean: 0 },
+    byRes: {},
+    repairable: REPAIRABLE_SHARE,
+    returnRepairable: 1,
+    urbanisme: false, // la mission 4 l'allume ; le Réseau infini n'est pas encore équilibré avec
+    bacs: false,
   };
 }
 
 /** Raison (en clair, pour le joueur) du refus d'une pose ou d'une route ; null si la commande est possible. */
 export function refusal(w: World, c: Command): string | null {
   if (c.type === 'place') {
+    if (c.x < 0 || c.y < 0 || c.x > MAP_W || c.y > MAP_H) return 'Hors de la carte';
     if (inWater(w.map, c, WATER_MARGIN)) return 'Impossible de construire sur l’eau';
     if (w.actors.some(a => Math.hypot(a.x - c.x, a.y - c.y) < MIN_ACTOR_DISTANCE))
       return 'Trop près d’un autre bâtiment';

@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { createWorld } from '../../src/sim/world';
+import { ACTOR_DEFS } from '../../src/sim/defs';
 import { circularityIndex } from '../../src/sim/metrics';
 import { run, place, link } from '../helpers';
 import type { World } from '../../src/sim/types';
@@ -41,12 +42,12 @@ describe('metrics', () => {
 });
 
 describe('entretien et pannes', () => {
-  it('un tri seul pendant 10 s coûte 5 €', () => {
+  it('un tri seul pendant 10 s coûte 10 s d’entretien', () => {
     const w = createWorld(1);
     place(w, 'tri', 0, 0);
     const b = w.budget;
     run(w, 10);
-    expect(b - w.budget).toBeCloseTo(5, 1);
+    expect(b - w.budget).toBeCloseTo(ACTOR_DEFS.tri.upkeep * 10, 1);
   });
   it('faillite quand le budget passe sous 0', () => {
     const w = createWorld(1);

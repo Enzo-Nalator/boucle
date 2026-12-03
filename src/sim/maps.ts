@@ -1,7 +1,7 @@
 import type { Pt } from './types';
 import { START_BUDGET } from './defs';
 
-export type MapId = 'plaine' | 'riviere' | 'lacs';
+export type MapId = 'plaine' | 'riviere' | 'lacs' | 'ilots';
 export type Rect = { x: number; y: number; w: number; h: number };
 export type MapDef = { name: string; hint: string; budget: number; water: Rect[] };
 
@@ -29,6 +29,25 @@ export const MAPS: Record<MapId, MapDef> = {
       { x: 250, y: 90, w: 220, h: 210 },
       { x: 790, y: 150, w: 190, h: 260 },
       { x: 430, y: 440, w: 280, h: 170 },
+    ],
+  },
+  ilots: {
+    name: 'Les îlots',
+    hint: 'Cinq îlots minuscules : chaque place compte, et les ponts restent courts.',
+    budget: START_BUDGET + 160,
+    // l'eau partout, sauf cinq îles : en haut et en bas à gauche, au centre, en haut et en bas à droite
+    water: [
+      // les rectangles débordent les uns sur les autres (et hors carte) : pas d'herbe aux jonctions arrondies
+      { x: -30, y: -30, w: MAP_W + 60, h: 90 },
+      { x: -30, y: 660, w: MAP_W + 60, h: 90 },
+      { x: -30, y: -30, w: 90, h: MAP_H + 60 },
+      { x: 1220, y: -30, w: 90, h: MAP_H + 60 },
+      { x: 30, y: 300, w: 360, h: 120 },
+      { x: 890, y: 300, w: 360, h: 120 },
+      { x: 360, y: -30, w: 140, h: MAP_H + 60 },
+      { x: 780, y: -30, w: 140, h: MAP_H + 60 },
+      { x: 470, y: -30, w: 340, h: 250 },
+      { x: 470, y: 500, w: 340, h: 250 },
     ],
   },
 };

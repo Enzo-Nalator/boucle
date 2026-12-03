@@ -1,7 +1,8 @@
 <script lang="ts">
   import type { ActorKind } from '../../sim/types';
   import { buildingSvg, slotsSvg, truckSvg } from '../buildings';
-  import { ACTOR_INFO, actorNumber, actorStats, type HelpPage } from '../help';
+  import { CATEGORY } from '../../sim/defs';
+  import { ACTOR_INFO, actorNumber, actorStats, CATEGORY_INFO, type HelpPage } from '../help';
   import { reducedMotion } from './motion';
   import Glyph from './Glyph.svelte';
   import Heading from './Heading.svelte';
@@ -35,7 +36,7 @@
             ]
           : sel === 'reparateur'
             ? [{ res: 'verre' as const, reusable: true }]
-            : sel === 'garage'
+            : CATEGORY[sel] === 'soutien'
               ? []
               : [
                   { res: 'bio' as const, dirt: 2 as const },
@@ -52,7 +53,9 @@
 <Spread backdrop={info.name.toUpperCase()}>
   {#snippet left()}
     {#key sel}
-      <div class="hb-pop" style="--i:0"><span class="hb-tag">ACTEUR {actorNumber(sel)}</span></div>
+      <div class="hb-pop" style="--i:0">
+        <span class="hb-tag">ACTEUR {actorNumber(sel)} · {CATEGORY_INFO[CATEGORY[sel]].name.toUpperCase()}</span>
+      </div>
       <svg
         viewBox="0 0 300 190"
         role="img"
@@ -84,7 +87,7 @@
     <Heading {n} title={page.title} subtitle={page.subtitle} align="right" />
     {#key sel}
       <div class="hb-card hb-pop" style="--i:1; transform: rotate(0.8deg)">
-        <strong>{info.name}</strong> — {info.role}
+        <strong>{info.name}</strong> — {info.role}{info.money ? ` ${info.money}` : ''}{info.urba ? ` ${info.urba}` : ''}
         <div class="chips">
           <span class="hb-chip">{stats.capacity}</span><span class="hb-chip">{stats.rate}</span><span class="hb-chip"
             >{stats.cost}</span

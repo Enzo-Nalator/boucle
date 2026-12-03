@@ -1,8 +1,8 @@
-import { FABRICATE_REVENUE } from '../../src/sim/defs';
+import { ACTOR_DEFS, DWELL, FABRICATE_REVENUE } from '../../src/sim/defs';
 import { describe, it, expect } from 'vitest';
 import { applyCommand, createWorld, planRoute } from '../../src/sim/world';
 import { accepts, processActor } from '../../src/sim/actors';
-import { garageLevel, step } from '../../src/sim/step';
+import { breakDown, dirtFactor, garageLevel, outageFor, repairChance, step } from '../../src/sim/step';
 import { run, place, link } from '../helpers';
 import type { Packet, Res, World } from '../../src/sim/types';
 
@@ -72,6 +72,19 @@ describe('tri', () => {
     expect(w.trucks).toHaveLength(0);
     expect(w.log.filter(l => l.ev === 'leak')).toHaveLength(0);
   });
+  it('un paquet coincé n’est plus marqué dès qu’un preneur existe, même s’il doit attendre une place', () => {
+    const w = quiet();
+    const t = place(w, 'tri', 0, 0);
+    get(w, t).out.push(pk(), pk());
+    run(w, 5);
+    expect(get(w, t).out.every(p => (p.stuck ?? 0) > 4)).toBe(true);
+    const r = place(w, 'recycleur', 200, 0, 'plastique');
+    get(w, r).queue.push(...Array.from({ length: 8 }, () => pk())); // plein : il faudra attendre
+    link(w, t, r);
+    run(w, 0.1);
+    expect(get(w, t).out.length).toBe(2);
+    expect(get(w, t).out.some(p => p.stuck)).toBe(false);
+  });
   it('un paquet coincé en tête ne bloque pas les suivants', () => {
     const w = quiet();
     const t = place(w, 'tri', 0, 0),
@@ -129,7 +142,7 @@ describe('fabricant / réparateur', () => {
     const b0 = w.budget;
     f.queue.push(...[1, 2, 3, 4, 5].map(() => pk({ kind: 'matiere' }, 'verre')));
     run(w, 20);
-    expect(w.budget - b0).toBeCloseTo(5 * FABRICATE_REVENUE - 0.3 * 20, 1); // gain moins entretien
+    expect(w.budget - b0).toBeCloseTo(5 * FABRICATE_REVENUE - ACTOR_DEFS.fabricant.upkeep * 20, 1); // gain moins entretien
     expect(f.out.filter(p => p.kind === 'objet' && !p.repaired && p.res === 'verre')).toHaveLength(5);
   });
   it('réparateur : refuse le non réutilisable, répare le réutilisable', () => {
@@ -250,10 +263,10 @@ describe('départs', () => {
     return { w, r, f };
   };
   const matter = (n: number) => Array.from({ length: n }, () => pk({ kind: 'matiere', ready: undefined }, 'verre'));
-  it('un paquet reste 0,5 s dans le bâtiment avant de partir', () => {
+  it('un paquet reste DWELL secondes dans le bâtiment avant de partir', () => {
     const { w, r } = pair();
     get(w, r).out.push(...matter(1));
-    run(w, 0.4);
+    run(w, DWELL - 0.1);
     expect(w.trucks).toHaveLength(0);
     run(w, 0.2);
     expect(w.trucks).toHaveLength(1);
@@ -276,10 +289,105 @@ describe('départs', () => {
     link(w, r, g);
     expect(garageLevel(w)).toBe(1);
     get(w, r).out.push(...matter(5));
-    run(w, 0.6);
+    run(w, DWELL + 0.1);
     expect(w.trucks.map(t => t.load.length)).toEqual([2, 2, 1]);
     const d = w.trucks[0].d;
     run(w, 0.05);
     expect(Math.abs(w.trucks[0].d - d)).toBeCloseTo(120 * 1.25 * 0.05);
+  });
+  it('délai garanti : au plus N s sans très sale ni sale, même à un taux infime ; coupé par défaut', () => {
+    const w = createWorld(1);
+    w.budget = 1e6;
+    const q = get(w, place(w, 'quartier', 600, 400));
+    Object.assign(w, { contamination: 1e-9, veryDirty: 1e-9, emitRate: 1 / 0.05 }); // un déchet par pas
+    const count = (seconds: number) => {
+      const n = [0, 0, 0];
+      for (let i = 0; i < seconds / 0.05; i++) {
+        step(w, []);
+        for (const p of q.queue) n[p.dirt]++;
+        q.queue = [];
+      }
+      return n;
+    };
+    expect(count(10)).toEqual([200, 0, 0]); // dirtEvery = 0 : pur hasard
+    w.dirtEvery = 2;
+    const [, dirty, veryDirty] = count(10);
+    expect(veryDirty).toBe(5); // un toutes les 2 s
+    expect(dirty).toBe(4); // juste après le très sale quand les deux tombent ensemble : 2,05 s, 4,05 s… 10,05 s
+  });
+
+  it('ressourcerie : +15 points de réparables par niveau, reliée à la route ; rien là où il n’y en a pas', () => {
+    const w = createWorld(1);
+    w.budget = 1e6;
+    const q = get(w, place(w, 'quartier', 600, 400));
+    expect([w.repairable, w.returnRepairable]).toEqual([0.3, 1]); // comme avant : tous les objets rendus
+    const s = place(w, 'ressourcerie', 200, 200);
+    expect(repairChance(w, 0.3)).toBe(0.3); // pas reliée : sans effet
+    link(w, s, q.id);
+    applyCommand(w, { type: 'upgrade', id: s });
+    applyCommand(w, { type: 'upgrade', id: s });
+    expect([repairChance(w, 0.3), repairChance(w, 0), repairChance(w, 1)]).toEqual([0.75, 0, 1]);
+    Object.assign(w, { contamination: 0, veryDirty: 0, emitRate: 1 / 0.05 });
+    let n = 0,
+      ok = 0;
+    for (let i = 0; i < 200; i++) {
+      step(w, []);
+      n += q.queue.length;
+      ok += q.queue.filter(p => p.reusable).length;
+      q.queue = [];
+    }
+    expect(ok / n).toBeGreaterThan(0.65);
+    expect(ok / n).toBeLessThan(0.85);
+  });
+
+  it('ambassade du tri : moins de saleté une fois reliée ; seule la meilleure en service compte', () => {
+    const w = createWorld(1);
+    w.budget = 1e6;
+    const q = get(w, place(w, 'quartier', 600, 400));
+    expect(dirtFactor(w)).toBe(1);
+    const a = place(w, 'ambassade', 200, 200);
+    expect(dirtFactor(w)).toBe(1); // pas reliée : sans effet
+    link(w, a, q.id);
+    expect(dirtFactor(w)).toBe(0.75);
+    applyCommand(w, { type: 'upgrade', id: a });
+    link(w, place(w, 'ambassade', 400, 200), q.id);
+    expect(dirtFactor(w)).toBe(0.5);
+    get(w, a).offlineUntil = 1e9;
+    expect(dirtFactor(w)).toBe(0.75); // en panne : la suivante prend le relais
+    get(w, a).offlineUntil = 0;
+    // tout déchet neuf serait très sale ; avec l'ambassade de niveau 2, un sur deux environ
+    Object.assign(w, { contamination: 0, veryDirty: 1, emitRate: 1 / 0.05 });
+    let n = 0,
+      bad = 0;
+    for (let i = 0; i < 200; i++) {
+      step(w, []);
+      n += q.queue.length;
+      bad += q.queue.filter(p => p.dirt === 2).length;
+      q.queue = [];
+    }
+    expect(n).toBe(200);
+    expect(bad / n).toBeGreaterThan(0.4);
+    expect(bad / n).toBeLessThan(0.6);
+  });
+
+  it('pannes : 20 s, −20 % par niveau du bâtiment, −25 % par niveau de l’atelier relié ; jamais un quartier', () => {
+    const w = createWorld(1);
+    w.budget = 1e6;
+    const q = place(w, 'quartier', 600, 400),
+      t = place(w, 'tri', 300, 400);
+    expect(outageFor(w, get(w, t))).toBe(20);
+    applyCommand(w, { type: 'upgrade', id: t });
+    expect(outageFor(w, get(w, t))).toBe(16);
+    const at = place(w, 'atelier', 900, 400);
+    expect(outageFor(w, get(w, t), 40)).toBe(32); // pas relié : sans effet
+    link(w, at, q);
+    expect(outageFor(w, get(w, t), 40)).toBeCloseTo(24);
+    breakDown(w, 5);
+    expect(
+      w.actors
+        .filter(a => a.offlineUntil > 0)
+        .map(a => a.kind)
+        .sort(),
+    ).toEqual(['atelier', 'tri']);
   });
 });

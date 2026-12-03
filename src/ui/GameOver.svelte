@@ -12,9 +12,18 @@
         ui.over ?? 'faillite'
       ]}
     </h2>
-    <p>Temps tenu : <b>{mmss(ui.time)}</b></p>
-    <p>Indice de circularité : <b>{pct(ui.index)}</b></p>
-    {#if ui.best}<p>Meilleur : <b>{mmss(ui.best.time)}</b> · {pct(ui.best.index)}</p>{/if}
+    {#if ui.over === 'victoire'}
+      <p>Objectif atteint en <b>{mmss(ui.time)}</b></p>
+      {#each ui.objectives as o (o.text)}
+        <p class:missed={!o.done}>{o.done ? '✓' : '○'} {o.bonus ? 'Bonus : ' : ''}{o.text}</p>
+      {/each}
+    {:else}
+      <p>Temps tenu : <b>{mmss(ui.time)}</b></p>
+    {/if}
+    {#if !ui.hidden.includes('index')}<p>Indice de circularité : <b>{pct(ui.index)}</b></p>{/if}
+    {#if ui.best}<p>
+        Meilleur : <b>{mmss(ui.best.time)}</b>{ui.hidden.includes('index') ? '' : ` · ${pct(ui.best.index)}`}
+      </p>{/if}
     <div class="row">
       <button type="button" class="primary" use:focus onclick={onstart}>Rejouer</button>
       <button type="button" onclick={() => (ui.screen = 'menu')}>Menu</button>
@@ -43,6 +52,9 @@
   }
   p {
     margin: 0;
+  }
+  .missed {
+    color: #6b7078;
   }
   .row {
     display: flex;

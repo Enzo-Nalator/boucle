@@ -1,7 +1,8 @@
 import { describe, it, expect } from 'vitest';
-import { createEndless, MAX_QUARTIERS, SPAWN } from '../../src/modes/director';
+import { createEndless, MAX_QUARTIERS, roomFor, SPAWN } from '../../src/modes/director';
+import { applyCommand } from '../../src/sim/world';
 import { inWater, MAP_IDS } from '../../src/sim/maps';
-import { DT } from '../../src/sim/defs';
+import { DT, OUTAGE } from '../../src/sim/defs';
 
 const quartiers = (e: ReturnType<typeof createEndless>) => e.world.actors.filter(a => a.kind === 'quartier').length;
 // Contourne VOLONTAIREMENT les règles de la sim (vide les files, remet over à null, budget illimité) :
@@ -39,6 +40,8 @@ describe('directeur mode A', () => {
     expect(w.contamination).toBeCloseTo(0.1);
     advanceTo(e, 181); // 3 : contamination
     expect(w.contamination).toBeCloseTo(0.15);
+    expect(w.veryDirty).toBeCloseTo(0.05); // les très sales suivent ; les objets rendus restent propres
+    expect([w.returnDirty, w.returnVeryDirty]).toEqual([0, 0]);
     expect([quartiers(e), w.activeRes.length, w.emitRate]).toEqual([2, 3, 0.5]);
     advanceTo(e, 239);
     expect(w.emitRate).toBeCloseTo(0.5);
@@ -63,6 +66,28 @@ describe('directeur mode A', () => {
     advanceTo(e, 1501);
     expect(quartiers(e)).toBe(MAX_QUARTIERS);
   });
+  it('carte pleine : pas de quartier annoncé, les quartiers produisent plus ; une place libre suffit', () => {
+    const fill = (hole?: { x: number; y: number }) => {
+      const e = createEndless(1),
+        w = e.world;
+      w.budget = Infinity;
+      for (let y = 0; y <= 720; y += 70)
+        for (let x = 0; x <= 1280; x += 70)
+          if (!hole || Math.hypot(x - hole.x, y - hole.y) > 160)
+            applyCommand(w, { type: 'place', kind: 'decharge', x, y });
+      return e;
+    };
+    const full = fill();
+    expect(roomFor(full.world)).toBeNull();
+    expect(full.nextEvent()!.kind).toBe('emission');
+    advanceTo(full, 61);
+    expect([quartiers(full), full.world.emitRate]).toEqual([1, 0.5 * 1.2]);
+
+    const one = fill({ x: 900, y: 500 });
+    expect(one.nextEvent()!.kind).toBe('quartier');
+    advanceTo(one, 61);
+    expect([quartiers(one), one.world.emitRate]).toEqual([2, 0.5]);
+  });
   it('apparitions au hasard sur toute la carte, toujours au sec et dans la zone', () => {
     for (const map of MAP_IDS) {
       const xs: number[] = [];
@@ -83,7 +108,7 @@ describe('directeur mode A', () => {
     advanceTo(e, 841);
     expect(e.world.activeRes).toHaveLength(5);
   });
-  it('pannes : aucune avant 300 s, 10 s, jamais un quartier, au moins une après 360 s', () => {
+  it('pannes : aucune avant 300 s, 20 s, jamais un quartier, au moins une après 360 s', () => {
     const e = createEndless(3),
       w = e.world;
     e.world.budget = 1e6;
@@ -100,7 +125,7 @@ describe('directeur mode A', () => {
           seen.set(a.id, a.offlineUntil);
           count++;
           expect(a.kind).not.toBe('quartier');
-          expect(a.offlineUntil - w.time).toBeCloseTo(10);
+          expect(a.offlineUntil - w.time).toBeCloseTo(OUTAGE.duration);
           if (w.time < 300 - 1e-6) early = true;
         }
         if (a.offlineUntil > w.time && w.time > 360) late = true;

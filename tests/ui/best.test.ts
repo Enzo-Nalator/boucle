@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BEST_KEY, isBetter, loadBest, saveBest } from '../../src/ui/best';
+import { BEST_KEY, isBetter, loadBest, recordKey, saveBest } from '../../src/ui/best';
 
 const fake = (init?: string) => {
   const m = new Map<string, string>(init === undefined ? [] : [[BEST_KEY, init]]);
@@ -50,5 +50,15 @@ describe('best', () => {
     const r = saveBest(s, { time: 5, index: 0.5, extra: 1 } as never);
     expect(r).toEqual({ time: 5, index: 0.5 });
     expect(s.getItem(BEST_KEY)).toBe('{"time":5,"index":0.5}');
+  });
+});
+
+describe('clés des records', () => {
+  it('par carte, Trizzycle à part, et le mode découverte à part (sauf en campagne)', () => {
+    expect(recordKey('infini', 'plaine')).toBe(BEST_KEY);
+    expect(recordKey('trizzycle', 'lacs')).toBe(`${BEST_KEY}:trizzycle:lacs`);
+    expect(recordKey('infini', 'plaine', true)).toBe(`${BEST_KEY}:decouverte`);
+    expect(recordKey('trizzycle', 'lacs', true)).toBe(`${BEST_KEY}:trizzycle:lacs:decouverte`);
+    expect(recordKey('mission3', 'riviere', true)).toBe(`${BEST_KEY}:mission3`);
   });
 });

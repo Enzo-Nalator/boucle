@@ -1,11 +1,12 @@
 import Phaser from 'phaser';
 import type { Actor, Packet, Pt, Route, World } from '../sim/types';
 import { degrees } from '../sim/network';
-import { ACTOR_BASE, ACTOR_LABEL, GREY, GRASS, INK, RES_COLOR, ROAD } from './theme';
+import { ACTOR_BASE, actorLabel, GREY, GRASS, INK, RES_COLOR, ROAD } from './theme';
 import { levelPips, pointAt } from './layout';
 import { ACTOR_DEFS } from '../sim/defs';
-import { inWater, MAPS } from '../sim/maps';
+import { inWater, MAP_H, MAP_W, MAPS } from '../sim/maps';
 import { Pops } from './pops';
+import { neighborly, nuisance } from '../sim/urba';
 import { RES_NAME } from '../ui/buildings';
 
 const R = 30; // rayon de la pastille : sert aussi à la détection du toucher
@@ -13,10 +14,20 @@ const WHITE = 0xffffff,
   DIRT = 0x5a3214;
 const ROAD_W = 22, // deux voies
   LANE = 5.5;
-const COLS = 6,
-  STEP = 10,
+const RING_IN = R + 3, // file d'attente : des cases en arc autour de la pastille, ouvert en bas pour le nom
+  RING_OUT = R + 11,
+  RING_FROM = (150 * Math.PI) / 180, // de 150° à 390° (sens horaire, 0 = à droite) : 240° par-dessus
+  RING_SWEEP = (240 * Math.PI) / 180,
   STUCK_SHOW = 1.5, // secondes avant d'afficher qu'un paquet est coincé
   POP_TIME = 1.2; // durée (s) d'un « +4 € » au-dessus d'un bâtiment
+/** Emprise dessinée d'un bâtiment posé en p (monde) : pastille, puis au plus 2 rangées de cases et son nom dessous. */
+export const buildingBox = (p: { x: number; y: number }) => ({
+  left: p.x - R,
+  right: p.x + R,
+  top: p.y - RING_OUT,
+  bottom: p.y + R + 30,
+});
+
 export const vec = (pts: { x: number; y: number }[]): Phaser.Math.Vector2[] =>
   pts.map(p => new Phaser.Math.Vector2(p.x, p.y));
 type G = Phaser.GameObjects.Graphics;
@@ -72,6 +83,55 @@ function building(g: G, a: Actor) {
       rect(g, x - 10, y - 1, 20, 15, 0xdfe6ee);
       for (let i = 0; i < 4; i++) rect(g, x - 10, y + 1 + 3.5 * i, 20, 1.2, 0x9aa0a6);
       break;
+    case 'ambassade': // fronton, colonnes, drapeau
+      rect(g, x - 16, y - 2, 32, 14, 0xf4efe2);
+      for (let i = 0; i < 4; i++) rect(g, x - 13 + 8.5 * i, y - 2, 3, 14, 0xd2c9b3);
+      rect(g, x - 18, y + 12, 36, 3, 0x9aa0a6);
+      rect(g, x - 17, y - 5, 34, 3, 0x2f8f6a);
+      tri(g, 0x2f8f6a, x - 19, y - 5, x + 19, y - 5, x, y - 15);
+      rect(g, x - 1, y - 24, 1.5, 9, INK);
+      tri(g, 0x3bb273, x + 0.5, y - 24, x + 9, y - 21.5, x + 0.5, y - 19);
+      break;
+    case 'ressourcerie': // boutique : auvent rayé, vitrine, porte, enseigne ✚
+      rect(g, x - 16, y - 4, 32, 18, 0xfff4e0);
+      rect(g, x - 17, y - 13, 34, 3, INK);
+      for (let i = 0; i < 4; i++) rect(g, x - 18 + 9 * i, y - 10, 9, 6, i % 2 ? WHITE : 0xb83280);
+      rect(g, x - 12, y + 1, 13, 8, 0x9fd3e6);
+      rect(g, x + 4, y + 2, 8, 12, 0x8a5a3c);
+      rect(g, x - 1.5, y - 22, 3, 8, 0xb83280);
+      rect(g, x - 4, y - 19.5, 8, 3, 0xb83280);
+      break;
+    case 'atelier': // atelier gris, porte à lames, rouage orange
+      rect(g, x - 16, y - 4, 32, 18, 0x5b6068);
+      rect(g, x - 18, y - 8, 36, 4, INK);
+      rect(g, x - 7, y + 3, 14, 11, 0xdfe6ee);
+      g.fillStyle(0xf08c00, 1).fillCircle(x, y - 14, 8);
+      g.fillStyle(WHITE, 1).fillCircle(x, y - 14, 3.5);
+      break;
+    case 'bureau': // immeuble de bureaux et arbre : on planifie la ville
+      rect(g, x - 16, y - 12, 22, 26, 0x3d5a80);
+      for (let i = 0; i < 3; i++) for (let j = 0; j < 2; j++) rect(g, x - 13 + 9 * j, y - 8 + 7 * i, 6, 4, 0xdfe6ee);
+      rect(g, x + 11, y + 2, 3, 12, 0x8a5a3c);
+      g.fillStyle(0x3bb273, 1).fillCircle(x + 12.5, y - 2, 7);
+      break;
+    case 'incinerateur': // usine de briques, cheminée, four rougeoyant, flamme
+      rect(g, x - 17, y - 4, 34, 18, 0x8c4a3a);
+      rect(g, x + 6, y - 22, 6, 18, 0x5b6068);
+      tri(g, 0xf08c00, x + 4, y - 22, x + 14, y - 22, x + 9, y - 29);
+      rect(g, x - 12, y + 3, 9, 11, 0xf2c94c);
+      break;
+    case 'composteur': // bac en lattes de bois, pousses vertes
+      rect(g, x - 16, y - 2, 32, 16, 0x8a5a3c);
+      for (let i = 0; i < 3; i++) rect(g, x - 16, y + 1 + 5 * i, 32, 1.5, 0x6b4428);
+      g.fillStyle(0x3bb273, 1).fillCircle(x - 5, y - 8, 6);
+      g.fillStyle(0x2f9e44, 1).fillCircle(x + 6, y - 10, 5);
+      break;
+    case 'dechetterie': // quai et trois bennes : encombrants, ordures, ferraille
+      rect(g, x - 19, y + 9, 38, 5, 0x9aa0a6);
+      rect(g, x - 18, y - 3, 11, 12, RES_COLOR.encombrant);
+      rect(g, x - 5.5, y - 8, 11, 17, RES_COLOR.gris);
+      rect(g, x + 7, y - 3, 11, 12, RES_COLOR.metal);
+      break;
     case 'decharge':
       tri(g, 0x8b7d70, x - 20, y + 14, x + 20, y + 14, x, y - 14);
       tri(g, 0x6e6258, x - 4, y + 14, x + 20, y + 14, x + 6, y - 2);
@@ -84,6 +144,34 @@ function building(g: G, a: Actor) {
         g.fillStyle(0x4a423b, 1).fillCircle(x + dx, y + dy, 2);
       break;
   }
+}
+
+/** Case en portion d'anneau, entre les rayons r0 et r1 et les angles a0 et a1. */
+function sector(
+  g: G,
+  x: number,
+  y: number,
+  r0: number,
+  r1: number,
+  a0: number,
+  a1: number,
+  c: number,
+  a: number,
+  outline = 0,
+) {
+  // polygone explicite (arc extérieur, puis intérieur à rebours) : toutes les cases ont exactement la même forme
+  const N = 6,
+    pts: Phaser.Math.Vector2[] = [];
+  for (let i = 0; i <= N; i++) {
+    const t = a0 + ((a1 - a0) * i) / N;
+    pts.push(new Phaser.Math.Vector2(x + r1 * Math.cos(t), y + r1 * Math.sin(t)));
+  }
+  for (let i = N; i >= 0; i--) {
+    const t = a0 + ((a1 - a0) * i) / N;
+    pts.push(new Phaser.Math.Vector2(x + r0 * Math.cos(t), y + r0 * Math.sin(t)));
+  }
+  if (outline) g.lineStyle(outline, c, a).strokePoints(pts, true, true);
+  else g.fillStyle(c, a).fillPoints(pts, true, true);
 }
 
 /** Marque d'un déchet : point brun = sale, croix brune sur fond blanc = très sale, croix blanche = réutilisable. */
@@ -128,6 +216,8 @@ function plus(g: G, x: number, y: number, alpha: number) {
 export class WorldView {
   private g: G;
   private labels = new Map<number, Phaser.GameObjects.Text>();
+  /** Secondes de panne restantes, au centre du bâtiment. */
+  private timers = new Map<number, Phaser.GameObjects.Text>();
   private pops: Pops;
   constructor(private scene: Phaser.Scene) {
     this.pops = new Pops(scene);
@@ -136,18 +226,29 @@ export class WorldView {
   }
 
   private water(w: World) {
-    const g = this.g;
-    for (const r of MAPS[w.map].water) {
-      g.fillStyle(0xf2e2b0, 1).fillRoundedRect(r.x - 7, r.y - 7, r.w + 14, r.h + 14, 24); // berge
-      g.fillStyle(0x6cc4ee, 1).fillRoundedRect(r.x, r.y, r.w, r.h, 18);
-      g.lineStyle(3, WHITE, 0.55);
-      for (let y = r.y + 30; y < r.y + r.h - 10; y += 55)
-        for (let x = r.x + 18; x + 28 < r.x + r.w; x += 70) {
-          const o = ((y / 55) % 2) * 20;
-          if (x + o + 28 < r.x + r.w)
-            g.lineBetween(x + o, y, x + o + 14, y - 5).lineBetween(x + o + 14, y - 5, x + o + 28, y);
-        }
-    }
+    const g = this.g,
+      v = this.scene.cameras.main.worldView,
+      // l'eau qui touche le bord de la carte continue jusqu'au bord de l'écran : rien ne laisse croire qu'on la contourne
+      x0 = Math.min(0, v.x) - 40,
+      y0 = Math.min(0, v.y) - 40,
+      x1 = Math.max(MAP_W, v.right) + 40,
+      y1 = Math.max(MAP_H, v.bottom) + 40;
+    const rects = MAPS[w.map].water.map(r => {
+      const left = r.x <= 0 ? x0 : r.x,
+        top = r.y <= 0 ? y0 : r.y,
+        right = r.x + r.w >= MAP_W ? x1 : r.x + r.w,
+        bottom = r.y + r.h >= MAP_H ? y1 : r.y + r.h;
+      return { x: left, y: top, w: right - left, h: bottom - top };
+    });
+    const wet = (x: number, y: number) => rects.some(r => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h);
+    // berges, puis l'eau, puis les vagues : des rectangles qui se touchent forment une seule étendue
+    for (const r of rects) g.fillStyle(0xf2e2b0, 1).fillRoundedRect(r.x - 7, r.y - 7, r.w + 14, r.h + 14, 24);
+    for (const r of rects) g.fillStyle(0x6cc4ee, 1).fillRoundedRect(r.x, r.y, r.w, r.h, 18);
+    g.lineStyle(3, WHITE, 0.55);
+    for (let y = 30 + 55 * Math.floor((y0 - 30) / 55); y < y1; y += 55)
+      for (let x = 18 + ((y / 55) % 2) * 20 + 70 * Math.floor((x0 - 18) / 70); x < x1; x += 70)
+        if (wet(x - 10, y - 20) && wet(x + 38, y + 10))
+          g.lineBetween(x, y, x + 14, y - 5).lineBetween(x + 14, y - 5, x + 28, y);
   }
 
   /** Garde-corps en bois sur les tronçons de route au-dessus de l'eau. */
@@ -196,7 +297,8 @@ export class WorldView {
       }
   }
 
-  draw(w: World): void {
+  /** `money` faux : pas de « +4 € » au-dessus des bâtiments ; `buildings` faux : pas de nom sous eux. */
+  draw(w: World, { money = true, buildings = true } = {}): void {
     const g = this.g;
     g.clear();
     this.water(w);
@@ -206,21 +308,22 @@ export class WorldView {
     for (const t of w.trucks) truck(g, byId.get(t.road)!, t.d, t.dir, t.load);
     const deg = degrees(w);
     for (const j of w.junctions) if ((deg.get(j.id) ?? 0) >= 3) this.crossing(j);
-    for (const a of w.actors) this.actor(a, w.time);
-    this.pops.draw(w.cash, w.time, id => {
+    for (const a of w.actors) this.actor(a, w, buildings);
+    this.pops.draw(money ? w.cash : [], w.time, id => {
       const a = w.actors.find(x => x.id === id);
       return a && { x: a.x, y: a.y - R - 6 };
     });
-    for (const [id, t] of this.labels)
-      if (!w.actors.some(a => a.id === id)) {
-        t.destroy(); // bâtiment démoli ou partie relancée
-        this.labels.delete(id);
-      }
+    for (const texts of [this.labels, this.timers])
+      for (const [id, t] of texts)
+        if (!w.actors.some(a => a.id === id)) {
+          t.destroy(); // bâtiment démoli ou partie relancée
+          texts.delete(id);
+        }
   }
 
-  private label(a: Actor): Phaser.GameObjects.Text {
-    const text =
-      a.kind === 'recycleur' && a.res ? `${ACTOR_LABEL[a.kind]} ${RES_NAME[a.res].toLowerCase()}` : ACTOR_LABEL[a.kind];
+  private label(a: Actor, bacs: boolean): Phaser.GameObjects.Text {
+    const name = actorLabel(a.kind, bacs),
+      text = a.kind === 'recycleur' && a.res ? `${name} ${RES_NAME[a.res].toLowerCase()}` : name;
     let t = this.labels.get(a.id);
     if (t && t.text !== text) t.setText(text); // identifiants réutilisés d'une partie à l'autre
     if (!t) {
@@ -237,53 +340,67 @@ export class WorldView {
     return t;
   }
 
-  private actor(a: Actor, time: number) {
+  private actor(a: Actor, w: World, details: boolean) {
+    const time = w.time;
     const g = this.g,
       off = a.offlineUntil > time,
       alpha = off ? 0.35 : 1,
       now = this.scene.time.now;
     const cap = ACTOR_DEFS[a.kind].capacity;
-    const f = Math.min(1, (a.kind === 'quartier' ? a.queue.length : Math.max(a.queue.length, a.out.length)) / cap);
-    const danger = a.kind === 'quartier' && f >= 0.8;
+    const items = [...a.queue, ...a.out],
+      // places : une file d'entrée et une de sortie de `cap` chacune (un quartier et une décharge n'ont que la première)
+      room = a.kind === 'quartier' || a.kind === 'decharge' ? cap : 2 * cap,
+      f = cap && cap < 1e6 ? Math.min(1, items.length / room) : 0, // remplissage, tel que l'arc le montre
+      danger = a.kind === 'quartier' && f >= 0.8,
+      stuck = items.some(p => (p.stuck ?? 0) > STUCK_SHOW), // personne de relié n'en veut
+      // sortie pleine de paquets sans preneur : le bâtiment ne traite plus rien, son entrée est bloquée aussi
+      jammed = cap > 0 && a.out.length >= cap && a.out.some(p => (p.stuck ?? 0) > STUCK_SHOW);
 
     g.fillStyle(INK, 0.15 * alpha).fillEllipse(a.x, a.y + R * 0.8, R * 2, R * 0.5);
-    if (danger) g.lineStyle(5, 0xe5484d, 0.35 + 0.5 * Math.sin(now / 120) ** 2).strokeCircle(a.x, a.y, R + 6);
+    if (danger) g.lineStyle(5, 0xe5484d, 0.35 + 0.5 * Math.sin(now / 120) ** 2).strokeCircle(a.x, a.y, RING_OUT + 4);
+    // bord de la pastille : rouge si le bâtiment est saturé, orange s'il est rempli à plus des deux tiers, blanc sinon
+    const edge = f >= 1 ? 0xe5484d : f > 0.66 ? 0xf08c00 : WHITE;
     g.fillStyle(ACTOR_BASE[a.kind], alpha).fillCircle(a.x, a.y, R);
-    g.lineStyle(3, WHITE, alpha).strokeCircle(a.x, a.y, R);
+    g.lineStyle(edge === WHITE ? 3 : 5, edge, alpha).strokeCircle(a.x, a.y, R);
     building(g, a);
     if (off) g.fillStyle(WHITE, 0.55).fillCircle(a.x, a.y, R);
-
-    // stock : une case par place de la file, colorée par matière (carré = déchet, rond = matière, triangle = objet)
-    const items = [...a.queue, ...a.out],
-      n = Math.min(cap, 12),
-      rows = Math.ceil(n / COLS), // un garage ne stocke rien : pas de cases
-      by = a.y + R + 4,
-      x0 = a.x - (COLS * STEP - 2) / 2;
-    if (n) g.fillStyle(WHITE, 0.9 * alpha).fillRoundedRect(x0 - 3, by - 3, COLS * STEP + 1, rows * STEP + 4, 5);
-    for (let i = 0; i < n; i++) {
-      const p = items[i],
-        cx = x0 + (i % COLS) * STEP + 4,
-        cy = by + Math.floor(i / COLS) * STEP + 4;
-      if (!p) {
-        g.fillStyle(0xe3e3e3, alpha).fillRect(cx - 4, cy - 4, 8, 8);
-        continue;
+    if (a.kind === 'quartier' && w.urbanisme) {
+      // urbanisme : ✚ vert si un réparateur est proche
+      if (neighborly(w, a) > 0.01) {
+        const bx = a.x - R + 4,
+          by = a.y + R - 8; // en bas à gauche, sous le panneau pollution
+        g.fillStyle(0x2f9e44, 1).fillCircle(bx, by, 8);
+        rect(g, bx - 1.5, by - 5, 3, 10, WHITE);
+        rect(g, bx - 5, by - 1.5, 10, 3, WHITE);
       }
-      g.fillStyle(RES_COLOR[p.res], alpha);
-      if (p.kind === 'dechet') g.fillRect(cx - 4, cy - 4, 8, 8);
-      else if (p.kind === 'matiere') g.fillCircle(cx, cy, 4.4);
-      else g.fillTriangle(cx - 4.7, cy + 4, cx + 4.7, cy + 4, cx, cy - 4.7);
-      mark(g, p, cx, cy, alpha);
-      if ((p.stuck ?? 0) > STUCK_SHOW) g.lineStyle(2, 0xe5484d, alpha).strokeRect(cx - 5.2, cy - 5.2, 10.4, 10.4);
     }
-    const stuck = items.some(p => (p.stuck ?? 0) > STUCK_SHOW);
-    const labelY = by + rows * STEP + 3;
 
-    // niveau : étoiles dorées en haut à droite
-    for (let i = 0; i < levelPips(a.level); i++)
-      g.fillStyle(0xf5b800, alpha)
-        .fillCircle(a.x + R - 4 - 9 * i, a.y - R + 2, 4)
-        .lineStyle(1.5, INK, alpha)
-        .strokeCircle(a.x + R - 4 - 9 * i, a.y - R + 2, 4);
+    // file d'attente : une case par place, en arc autour de la pastille, de la couleur de la matière
+    const show = cap > 0; // les cases restent toujours visibles
+    if (show) {
+      const n = cap >= 1e6 ? Math.min(24, Math.max(12, items.length)) : room, // la décharge n'a pas de limite
+        step = RING_SWEEP / n,
+        gap = Math.min(0.05, step * 0.2);
+      for (let i = 0; i < n; i++) {
+        const p = items[i],
+          a0 = RING_FROM + i * step + gap / 2,
+          a1 = a0 + step - gap;
+        sector(g, a.x, a.y, RING_IN, RING_OUT, a0, a1, p ? RES_COLOR[p.res] : 0xe3e3e3, alpha);
+        if (p?.dirt) sector(g, a.x, a.y, RING_IN, RING_IN + 3, a0, a1, 0x5a3214, alpha); // sale : liseré brun
+        // contour blanc comme la pastille ; rouge si personne de relié ne veut de ce paquet
+        const lost = !!p && (jammed || (p.stuck ?? 0) > STUCK_SHOW);
+        sector(g, a.x, a.y, RING_IN, RING_OUT, a0, a1, lost ? 0xe5484d : WHITE, alpha, lost ? 2.5 : 1.5);
+      }
+    }
+    const labelY = a.y + R + 4;
+
+    // niveau : pastilles dorées en bas, dans le rond (elles ne cachent pas les cases de l'arc)
+    const pips = levelPips(a.level);
+    for (let i = 0; i < pips; i++) {
+      const px = a.x + (i - (pips - 1) / 2) * 9,
+        py = a.y + R - 7;
+      g.fillStyle(0xf5b800, alpha).fillCircle(px, py, 4).lineStyle(1.5, INK, alpha).strokeCircle(px, py, 4);
+    }
 
     // priorité : drapeaux bleus en haut à gauche
     for (let i = 0; i < a.priority; i++)
@@ -296,8 +413,21 @@ export class WorldView {
         a.y - R,
       );
 
-    // alerte : panneau « ! » qui bat
-    if (danger || stuck) {
+    // urbanisme : panneau violet « pollution » si le quartier est gêné, en face du « ! », par-dessus les cases
+    if (a.kind === 'quartier' && w.urbanisme) {
+      if (nuisance(w, a) > 0.01) {
+        const x = a.x - R * 0.8,
+          y = a.y - R * 0.9;
+        g.fillStyle(0x8a5cc2, 1).fillTriangle(x - 12, y + 10, x + 12, y + 10, x, y - 13);
+        g.fillStyle(WHITE, 1)
+          .fillCircle(x - 4, y + 4, 3.2)
+          .fillCircle(x + 1, y + 1, 4)
+          .fillCircle(x + 5, y + 5, 2.6)
+          .fillRect(x - 4, y + 4, 9, 3.4); // nuage de fumée
+      }
+    }
+    // alerte : panneau « ! » qui bat, quand un paquet n'a personne pour le traiter (ses cases sont cerclées de rouge)
+    if (stuck) {
       const k = 1 + 0.08 * Math.sin(now / 150),
         x = a.x + R * 0.8,
         y = a.y - R * 0.9;
@@ -307,9 +437,26 @@ export class WorldView {
         .fillCircle(x, y + 6.5, 1.8);
     }
 
-    const t = this.label(a)
+    const t = this.label(a, w.bacs)
       .setPosition(a.x, labelY + 7.5)
-      .setAlpha(alpha);
-    g.fillStyle(WHITE, 0.85 * alpha).fillRoundedRect(a.x - t.width / 2 - 5, labelY, t.width + 10, 15, 7.5);
+      .setAlpha(alpha)
+      .setVisible(details);
+    if (details) g.fillStyle(WHITE, 0.85 * alpha).fillRoundedRect(a.x - t.width / 2 - 5, labelY, t.width + 10, 15, 7.5);
+
+    // panne : le temps qui reste, sur une pastille sombre au centre
+    let c = this.timers.get(a.id);
+    if (off && !c) {
+      c = this.scene.add
+        .text(0, 0, '', { fontFamily: 'system-ui, sans-serif', fontSize: '13px', fontStyle: 'bold', color: '#ffffff' })
+        .setOrigin(0.5);
+      this.timers.set(a.id, c);
+    }
+    if (c) {
+      c.setVisible(off);
+      if (off) {
+        c.setText(`${Math.ceil(a.offlineUntil - time)} s`).setPosition(a.x, a.y);
+        g.fillStyle(INK, 0.85).fillRoundedRect(a.x - c.width / 2 - 6, a.y - 10, c.width + 12, 20, 10);
+      }
+    }
   }
 }

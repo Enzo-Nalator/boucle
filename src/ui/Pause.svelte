@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { bestKey, browserStorage, saveBest } from './best';
+  import { browserStorage, recordKey, saveBest } from './best';
   import Help from './Help.svelte';
   import { ui } from './store.svelte';
 
@@ -11,11 +11,7 @@
     if (e.key === 'Escape' && ui.screen === 'play' && !helpOpen) ui.paused = !ui.paused;
   }
   function quit() {
-    saveBest(
-      browserStorage,
-      { time: ui.time, index: ui.index },
-      bestKey(ui.scenario === 'infini' ? ui.map : ui.scenario),
-    );
+    saveBest(browserStorage, { time: ui.time, index: ui.index }, recordKey(ui.scenario, ui.map, ui.discovery));
     ui.paused = false;
     ui.screen = 'menu';
   }

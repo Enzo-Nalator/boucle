@@ -1,7 +1,8 @@
 import type { Actor, Command, Pt, Res, Route, World } from '../sim/types';
+import { recyclables } from '../sim/bacs';
 import type { Tool } from '../ui/store.svelte';
 import { resolve } from '../sim/network';
-import { DEMOLISH_REFUND } from '../sim/defs';
+import { CATEGORY, DEMOLISH_REFUND } from '../sim/defs';
 import { buildingValue, MAX_LEVEL, refusal, RENOVATE_COST, upgradeCost } from '../sim/world';
 import { distToPolyline } from './layout';
 
@@ -40,7 +41,8 @@ export function tapCommand(tool: Tool, p: Pt, w: World, pick: Res | null = null)
     const kind = tool.slice(6) as Extract<Command, { type: 'place' }>['kind'];
     if (kind !== 'recycleur') return { type: 'place', kind, x: p.x, y: p.y };
     const taken = new Set(w.actors.filter(a => a.kind === 'recycleur').map(a => a.res));
-    const res = pick ?? w.activeRes.find(r => !taken.has(r)) ?? w.activeRes[0];
+    const can = recyclables(w),
+      res = pick ?? can.find(r => !taken.has(r)) ?? can[0];
     return { type: 'place', kind, x: p.x, y: p.y, res };
   }
   if (tool === 'delete') {
@@ -64,15 +66,22 @@ export function routeCommand(w: World, start: Pt, end: Pt): Command | null {
 
 const euros = (v: number) => `${String(v).replace('.', ',')} €`;
 
-/** Ce que ferait un appui, à afficher au survol : texte avec le prix payé ou rendu ; `ok` faux si c'est refusé. */
-export function hoverInfo(w: World, c: Command): { text: string; ok: boolean } | null {
+/**
+ * Ce que ferait un appui, à afficher au survol : texte avec le prix payé ou rendu (sans, si `money` est faux) ; `ok`
+ * faux si c'est refusé.
+ */
+export function hoverInfo(w: World, c: Command, money = true): { text: string; ok: boolean } | null {
   const no = (text: string) => ({ text, ok: false }),
     yes = (text: string) => ({ text, ok: true }),
     pay = (price: number, text: string) =>
-      w.budget < price ? no(`Pas assez d’argent (${euros(price)})`) : yes(`${text} : −${euros(price)}`);
+      !money
+        ? yes(text)
+        : w.budget < price
+          ? no(`Pas assez d’argent (${euros(price)})`)
+          : yes(`${text} : −${euros(price)}`);
   if (c.type === 'removeRoute') {
     const why = refusal(w, c);
-    return why ? no(why) : yes('Supprimer ce tronçon : gratuit, rien de remboursé');
+    return why ? no(why) : yes(money ? 'Supprimer ce tronçon : gratuit, rien de remboursé' : 'Supprimer ce tronçon');
   }
   if (!('id' in c)) return null;
   const a = w.actors.find(x => x.id === c.id);
@@ -86,12 +95,14 @@ export function hoverInfo(w: World, c: Command): { text: string; ok: boolean } |
       return pay(RENOVATE_COST, 'Vider les files');
     case 'demolish': {
       const why = refusal(w, c);
-      return why ? no(why) : yes(`Démolir : +${euros(buildingValue(a.kind, a.level) * DEMOLISH_REFUND)}`);
+      return why
+        ? no(why)
+        : yes(money ? `Démolir : +${euros(buildingValue(a.kind, a.level) * DEMOLISH_REFUND)}` : 'Démolir');
     }
     case 'priority':
-      return a.kind === 'quartier' || a.kind === 'garage'
+      return a.kind === 'quartier' || CATEGORY[a.kind] === 'soutien' // le soutien ne reçoit rien
         ? no('Pas de priorité pour ce bâtiment')
-        : yes(`Priorité ${(a.priority + 1) % 3} : gratuit`);
+        : yes(`Priorité ${(a.priority + 1) % 3}${money ? ' : gratuit' : ''}`);
   }
 }
 
