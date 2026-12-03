@@ -4,7 +4,6 @@ import {
   AMBASSADE,
   ATELIER,
   BRIDGE_COST_PER_PX,
-  BRIDGE_MAX,
   BUREAU,
   DUMP_COST,
   FABRICATE_REVENUE,
@@ -941,7 +940,7 @@ export const MISSION_8: Scenario = {
       intro: [
         {
           title: 'Mission 8 : l’archipel',
-          text: `Cinq îlots, deux quartiers, rien d’autre. Sur l’eau, une route devient un pont : tout droit, n’importe quel angle, ${BRIDGE_MAX} px au plus. Et les quartiers ne veulent pas d’usine à côté d’eux. Où bâtir ?`,
+          text: `Cinq îlots, deux quartiers, rien d’autre. Sur l’eau, une route devient un pont : tout droit, dans n’importe quelle direction, et court : il ne relie que des îlots voisins. Et les quartiers ne veulent pas d’usine à côté d’eux. Où bâtir ?`,
         },
       ],
       objectives: [

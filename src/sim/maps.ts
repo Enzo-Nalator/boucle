@@ -1,5 +1,5 @@
 import type { Pt } from './types';
-import { BRIDGE_MAX, START_BUDGET } from './defs';
+import { START_BUDGET } from './defs';
 
 export type MapId = 'plaine' | 'riviere' | 'lacs' | 'ilots';
 export type Rect = { x: number; y: number; w: number; h: number };
@@ -33,7 +33,7 @@ export const MAPS: Record<MapId, MapDef> = {
   },
   ilots: {
     name: 'Les îlots',
-    hint: `Cinq îlots minuscules : chaque place compte, et un pont ne fait pas plus de ${BRIDGE_MAX} px.`,
+    hint: 'Cinq îlots minuscules : chaque place compte, et les ponts restent courts.',
     budget: START_BUDGET + 160,
     // l'eau partout, sauf cinq îles : en haut et en bas à gauche, au centre, en haut et en bas à droite
     water: [

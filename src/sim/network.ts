@@ -259,8 +259,16 @@ function ride(w: World, p: Spot, q: Spot): { length: number; path: Pt[][] } | nu
 
 type Piece = { points: Pt[]; cost: number; water: number; crossings: Pt[] };
 
-/** Devis d'un tracé neuf ; null s'il se superpose à une route existante, 'pont' si son pont est coudé ou trop long. */
-function quote(w: World, points: Pt[]): Piece | null | 'pont' {
+/** Pourquoi un pont est refusé, en mots de tous les jours. */
+export const BRIDGE_REFUSAL = {
+  bend: 'Un pont va tout droit d’une rive à l’autre, sans tourner au-dessus de l’eau',
+  long: 'Ce pont serait trop long : cherche un passage où l’eau est plus étroite',
+  water: 'Un pont part de la terre ferme, pas du milieu d’un autre pont',
+};
+type BridgeRefusal = (typeof BRIDGE_REFUSAL)[keyof typeof BRIDGE_REFUSAL];
+
+/** Devis d'un tracé neuf ; null s'il se superpose à une route existante, la raison si son pont est refusé. */
+function quote(w: World, points: Pt[]): Piece | null | BridgeRefusal {
   const length = routeLength(points),
     crossings: Pt[] = [];
   for (const r of w.routes) {
@@ -269,14 +277,15 @@ function quote(w: World, points: Pt[]): Piece | null | 'pont' {
     for (const p of m.points)
       if (p.da > SNAP && p.da < length - SNAP && !crossings.some(c => dist(c, p) < SNAP)) crossings.push(p);
   }
-  // un pont est droit : pas de coude sur l'eau ; et il ne dépasse pas BRIDGE_MAX
-  if (points.slice(1, -1).some(p => inWater(w.map, p))) return 'pont';
+  // un pont part de la terre ferme (pas d'un autre pont, pas de carrefour sur l'eau), est droit et ne dépasse pas BRIDGE_MAX
+  if ([points[0], points[points.length - 1], ...crossings].some(p => inWater(w.map, p))) return BRIDGE_REFUSAL.water;
+  if (points.slice(1, -1).some(p => inWater(w.map, p))) return BRIDGE_REFUSAL.bend;
   let water = 0,
     run = 0;
   for (let d = 2; d < length; d += 4)
     if (inWater(w.map, pointAt(points, d))) {
       water += 4;
-      if ((run += 4) > BRIDGE_MAX) return 'pont';
+      if ((run += 4) > BRIDGE_MAX) return BRIDGE_REFUSAL.long;
     } else run = 0;
   const cost = length * ROUTE_COST_PER_PX + water * BRIDGE_COST_PER_PX + crossings.length * CROSS_COST;
   return { points, cost, water, crossings };
@@ -284,15 +293,17 @@ function quote(w: World, points: Pt[]): Piece | null | 'pont' {
 
 /**
  * Le moins cher des tracés possibles entre a et b : les deux coudes à 45°, ou, pour franchir l'eau, la ligne droite
- * (rien à bâtir s'ils sont confondus) ; null si tout se superpose, 'pont' si seul un pont l'empêche.
+ * (rien à bâtir s'ils sont confondus) ; null si tout se superpose, la raison si seul un pont l'empêche.
  */
-function link(w: World, a: Pt, b: Pt): Piece[] | null | 'pont' {
+function link(w: World, a: Pt, b: Pt): Piece[] | null | BridgeRefusal {
   if (dist(a, b) < SNAP) return [];
   const quotes = [snap45(a, b), snap45(b, a).reverse(), [a, b]].map(points => quote(w, points));
   const ok = quotes
-    .filter((p, i): p is Piece => !!p && p !== 'pont' && (i < 2 || p.water > 0)) // tout droit : seulement pour un pont
+    .filter((p, i): p is Piece => typeof p === 'object' && !!p && (i < 2 || p.water > 0)) // tout droit : seulement pour un pont
     .sort((m, n) => m.cost - n.cost);
-  return ok.length ? [ok[0]] : quotes.includes('pont') ? 'pont' : null;
+  // la raison de la ligne droite d'abord : c'est elle qui fait un pont
+  const why = [quotes[2], ...quotes].find((q): q is BridgeRefusal => typeof q === 'string');
+  return ok.length ? [ok[0]] : (why ?? null);
 }
 
 export type Plan = {
@@ -319,10 +330,10 @@ export function planRoute(w: World, from: Pt, to: Pt): Plan {
   const direct = routeLength(snap45(a, b));
 
   // accroches possibles de chaque côté : le point lui-même s'il est déjà sur une route, sinon le plus près de chacune
-  let bridge = false; // un tracé n'a été refusé que pour son pont
+  let bridge: BridgeRefusal | null = null; // un tracé n'a été refusé que pour son pont
   const linked = (p: Pt, q: Pt) => {
     const l = link(w, p, q);
-    if (l === 'pont') bridge = true;
+    if (typeof l === 'string') bridge ??= l;
     return Array.isArray(l) ? l : null;
   };
   const hooks = (p: Pt) => {
@@ -353,12 +364,7 @@ export function planRoute(w: World, from: Pt, to: Pt): Plan {
       options.push({ pieces, reused: trip.path, score: pieces.length ? score : -1 });
     }
   const best = options.sort((m, n) => m.score - n.score)[0];
-  if (!best)
-    return none(
-      bridge
-        ? `Un pont est droit, sans coude sur l’eau, et fait au plus ${BRIDGE_MAX} px`
-        : 'Deux routes ne peuvent pas se superposer',
-    );
+  if (!best) return none(bridge ?? 'Deux routes ne peuvent pas se superposer');
   if (!best.pieces.length) return { ...none('Déjà reliés par la route'), reused: best.reused };
   return {
     pieces: best.pieces.map(p => p.points),
